@@ -99,7 +99,7 @@ jobs:
           php -l "$private_dir/cassette-mail-config.php"
           python3 scripts/deploy-ftps.py preflight
       - name: Generate and deploy private configuration and public SPA
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'deploy'
+        if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy'))
         env:
           FTP_HOST: ${{ vars.FTP_HOST }}
           FTP_DIR: ${{ vars.FTP_DIR }}
@@ -115,7 +115,7 @@ jobs:
           php -l "$private_dir/cassette-mail-config.php"
           python3 scripts/deploy-ftps.py deploy --config "$private_dir/cassette-mail-config.php"
       - name: Check public site after deploy
-        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'deploy'
+        if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy'))
         run: |
           curl --fail --silent --show-error --max-time 30 --output /dev/null https://cassette.by/
           status="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' https://cassette.by/sendmail.php)"
