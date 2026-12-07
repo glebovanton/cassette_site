@@ -1,5 +1,5 @@
 <script setup>
-import { ref, computed, onMounted } from 'vue';
+import { ref, computed, onMounted, watch } from 'vue';
 import { useStore } from 'vuex';
 import LanguageButton from 'src/components/LanguageButton.vue';
 import { request } from 'src/datocms';
@@ -16,6 +16,22 @@ const store = useStore();
 
 const selectedLanguage = computed(() => languages.value
   .find((language) => language.isSelected).name);
+
+watch(selectedLanguage, (language) => {
+  if (typeof document === 'undefined') return;
+
+  const root = document.documentElement;
+  root.lang = language === 'Ru' ? 'ru' : 'be';
+  root.setAttribute('translate', 'no');
+  root.classList.add('notranslate');
+
+  if (!document.head.querySelector('meta[name="google"][content="notranslate"]')) {
+    const meta = document.createElement('meta');
+    meta.name = 'google';
+    meta.content = 'notranslate';
+    document.head.appendChild(meta);
+  }
+}, { immediate: true, flush: 'sync' });
 
 const requestData = computed({
   get: () => store.state.StoreCassette.requestData,
@@ -47,7 +63,7 @@ const onSelectLanguage = (selectedName) => {
 </script>
 
 <template>
-  <div id="q-app">
+  <div id="q-app" translate="no" class="notranslate">
     <LanguageButton
       :languages="languages"
       @select-language="onSelectLanguage"
