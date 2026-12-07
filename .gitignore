@@ -38,3 +38,18 @@ yarn-error.log*
 .env
 .env.*
 !.env.example
+
+# Generated CMS content
+/src/generated/cms.json
+
+# Private mail configuration
+cassette-mail-config.php
+cassette-mail-rate-limit.json
+
+/.npm/
+
+/.idea/
+
+.auth-header
+
+/.npmrc

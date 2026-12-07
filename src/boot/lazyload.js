@@ -1,7 +1,7 @@
-import { boot } from 'quasar/wrappers';
+import { defineBoot } from '#q-app';
 import VueLazyload from 'vue-lazyload';
 
-export default boot(({ app }) => {
+export default defineBoot(({ app }) => {
   app.use(VueLazyload);
   // app.use(VueLazyload, {
   //   preLoad: 1.3,

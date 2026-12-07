@@ -1,13 +1,14 @@
-import { GraphQLClient } from 'graphql-request';
+import cmsData from './generated/cms.json';
+import { HOMEPAGE_QUERY } from './statics/consts.js';
 
-export function request({ query, variables, preview }) {
-  const endpoint = preview
-    ? 'https://graphql.datocms.com/preview'
-    : 'https://graphql.datocms.com/';
-  const client = new GraphQLClient(endpoint, {
-    headers: {
-      authorization: `Bearer ${process.env.VUE_APP_CMS_DATOCMS_API_TOKEN.replace(/"/g, '')}`,
-    },
-  });
-  return client.request(query, variables);
+export async function request({ query, variables, preview } = {}) {
+  if (
+    preview ||
+    query !== HOMEPAGE_QUERY ||
+    variables?.limit !== 50
+  ) {
+    throw new Error('Unsupported CMS request');
+  }
+
+  return cmsData;
 }

@@ -1,61 +1,72 @@
 <script setup>
-import { ref } from 'vue';
+import { computed, nextTick, ref } from 'vue';
 import axios from 'axios';
 import { useQuasar } from 'quasar';
+import { useStore } from 'vuex';
 
-const selectedLanguage = ref('Ru');
+const store = useStore();
+const selectedLanguage = computed(() => store.getters['StoreCassette/selectedLanguage']);
 const name = ref(null);
-const email = ref(null);
+const phone = ref(null);
 const message = ref(null);
-const subject = ref('Заказ с Cassette.by');
-
+const submitting = ref(false);
 const $q = useQuasar();
 const cassetteForm = ref(null);
-const cleanForm = () => {
-  name.value = null;
-  email.value = null;
-  message.value = null;
-  cassetteForm.value.focus();
-  cassetteForm.value.resetValidation();
+const cassetteFormWrap = ref(null);
+const phoneField = ref(null);
+
+const validPhone = (value) => {
+  const text = String(value ?? '').trim();
+  const digits = text.replace(/\D/g, '');
+  return text.length <= 64 && /^\+?[0-9(). -]+$/.test(text)
+    && digits.length >= 7 && digits.length <= 15;
 };
 
-const onSubmit = () => {
-  if (!email.value) {
-    $q.notify({
-      color: 'red-5',
-      textColor: 'white',
-      icon: 'warning',
-      message:
-        selectedLanguage.value === 'Ru'
-          ? 'Пожалуйста, не отправляйте пустое сообщение'
-          : 'Калі ласка, не адпраўляйце пустое паведамленне',
-    });
-  } else {
-    const dataString = `name=${name.value}&email=${email.value}&subject=${subject.value}&message=${message.value}`;
+const phoneError = () => selectedLanguage.value === 'Ru'
+  ? 'Введите корректный номер телефона'
+  : 'Увядзіце карэктны нумар тэлефона';
 
-    axios
-      .post('sendmail.php', dataString)
-      .then(() => {
-        cleanForm();
-      })
-      .catch((error) => {
-        $q.notify({
-          type: 'negative',
-          color: 'red',
-          textColor: 'white',
-          icon: 'error_circle_outline',
-          message: error.message || error,
-        });
-      });
+const onSubmit = async () => {
+  if (submitting.value) return;
 
-    $q.notify({
-      type: 'positive',
-      color: 'green-4',
-      textColor: 'white',
-      icon: 'check_circle_outline',
-      message: selectedLanguage.value === 'Ru' ? 'Отправлено' : 'Адпраўлена',
-    });
+  const payload = {
+    name: String(name.value ?? '').trim(),
+    phone: String(phone.value ?? '').trim(),
+    message: String(message.value ?? '').trim(),
+  };
+  const isRu = selectedLanguage.value === 'Ru';
+  if (!validPhone(payload.phone)) {
+    $q.notify({ type: 'negative', message: phoneError() });
+    return;
   }
+
+  submitting.value = true;
+  try {
+    const response = await axios.post('/sendmail.php', new URLSearchParams(payload), {
+      timeout: 15000,
+      headers: { 'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8' },
+    });
+    if (response.data?.ok !== true) throw new Error('Mail submission failed');
+  } catch (error) {
+    const status = error.response?.status;
+    const text = status === 429
+      ? (isRu ? 'Слишком много попыток. Попробуйте позже.' : 'Занадта шмат спроб. Паспрабуйце пазней.')
+      : status === 422
+        ? (isRu ? 'Проверьте номер телефона и заполненные поля.' : 'Праверце нумар тэлефона і запоўненыя палі.')
+        : (isRu ? 'Не удалось отправить. Попробуйте позже.' : 'Не ўдалося адправіць. Паспрабуйце пазней.');
+    $q.notify({ type: 'negative', message: text });
+    return;
+  } finally {
+    submitting.value = false;
+  }
+
+  name.value = null;
+  phone.value = null;
+  message.value = null;
+  await nextTick();
+  cassetteForm.value?.resetValidation();
+  phoneField.value?.focus();
+  $q.notify({ type: 'positive', message: isRu ? 'Отправлено' : 'Адпраўлена' });
 };
 </script>
 
@@ -74,43 +85,30 @@ const onSubmit = () => {
       <q-input
         dark
         v-model="name"
-        :label="selectedLanguage === 'Ru' ? 'Ваше имя *' : 'Вашае імя *'"
-        lazy-rules
-        :rules="[
-          (val) => (val && val.length > 0) ? true : (selectedLanguage === 'Ru'
-            ? 'Ваше имя не может быть пустым'
-            : 'Вашае імя не можа быць пустым'),
-        ]"
-        ref="nameField"
+        maxlength="120"
+        autocomplete="name"
+        :label="selectedLanguage === 'Ru' ? 'Ваше имя' : 'Вашае імя'"
       />
       <q-input
         dark
-        v-model="email"
-        :label="
-          selectedLanguage === 'Ru'
-            ? 'Ваш телефон или почта *'
-            : 'Ваш тэлефон або пошта *'
-        "
+        v-model="phone"
+        type="tel"
+        autocomplete="tel"
+        maxlength="64"
+        :label="selectedLanguage === 'Ru' ? 'Ваш телефон *' : 'Ваш тэлефон *'"
+        aria-required="true"
         lazy-rules
-        :rules="[
-          (val) => (val && val.length > 0) ? true : (selectedLanguage === 'Ru'
-            ? 'Поле не может быть пустым'
-            : 'Поле не можа быць пустым'),
-        ]"
+        :rules="[(val) => validPhone(val) || phoneError()]"
+        ref="phoneField"
       />
       <q-input
         dark
         v-model="message"
-        :label="selectedLanguage === 'Ru' ? 'Сообщение *' : 'Паведамленне *'"
+        maxlength="3000"
+        :label="selectedLanguage === 'Ru' ? 'Сообщение' : 'Паведамленне'"
         type="textarea"
-        lazy-rules
-        :rules="[
-          (val) => (val && val.length > 0) ? true : (selectedLanguage === 'Ru'
-            ? 'Поле не может быть пустым'
-            : 'Поле не можа быць пустым'),
-        ]"
       />
-      <button type="submit" class="btn btn-default">
+      <button type="submit" class="btn btn-default" :disabled="submitting" :aria-busy="submitting">
         <span class="mask"></span>
         {{ selectedLanguage === "Ru" ? "Записаться" : "Запісацца" }}
       </button>

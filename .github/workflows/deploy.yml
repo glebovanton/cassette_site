@@ -1,38 +1,123 @@
-name: Deploy Quasar to FTP
+name: Cassette CI and manual FTPS deploy
 
 on:
   push:
     branches:
-      - main  # Adjust to your main branch or another branch if needed
+      - main
+      - chore/security-hardening
+  workflow_dispatch:
+    inputs:
+      mode:
+        description: 'check = build only; preflight = read-only FTPS; deploy = publish production'
+        type: choice
+        options:
+          - check
+          - preflight
+          - deploy
+        default: check
+        required: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cassette-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build:
-    runs-on: ubuntu-latest
-
+  verify:
+    if: github.repository == 'glebovanton/cassette_site'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
     steps:
-      - name: Checkout the repository
-        uses: actions/checkout@v3
-
-      - name: Set up Node.js
-        uses: actions/setup-node@v3
+      - name: Checkout
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          node-version: '20.11.0'
-
-      - name: Set environment variable
-        run: echo "VUE_APP_CMS_DATOCMS_API_TOKEN=${{ secrets.VUE_APP_CMS_DATOCMS_API_TOKEN }}" >> $GITHUB_ENV
-
-
-      - name: Install dependencies
-        run: npm install
-
-      - name: Build Quasar static site
-        run: npm run build  # Build the Quasar project
-
-      - name: Deploy to FTP
-        uses: SamKirkland/FTP-Deploy-Action@v4.3.5
+          persist-credentials: false
+      - name: Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
-          server: cassette.by  # FTP server without ftp:// prefix
-          username: ${{ secrets.FTP_USERNAME }}
-          password: ${{ secrets.FTP_PASSWORD }}
-          local-dir: dist/spa/  # Default output folder for Quasar SPA build, adjust if necessary
-          server-dir: /public_html/  # Adjust to your FTP folder
+          node-version-file: .nvmrc
+          package-manager-cache: false
+      - name: PHP 8.4
+        uses: shivammathur/setup-php@2.40.0
+        with:
+          php-version: '8.4'
+          extensions: mbstring
+          coverage: none
+      - name: Install locked dependencies
+        run: npm ci
+      - name: Audit dependencies
+        run: |
+          npm audit
+          npm audit --omit=dev
+      - name: Lint and PHP tests
+        run: |
+          npm run lint
+          php -l public/sendmail.php
+          php -l scripts/generate-mail-config.php
+          python3 tests/mail-smoke.py
+          python3 tests/ftps-deploy-smoke.py
+          umask 077
+          test_dir="$(mktemp -d)"
+          trap 'rm -rf -- "$test_dir"' EXIT
+          cfg="$test_dir/cassette-mail-config.php"
+          MAIL_FROM='no-reply@cassette.by' MAIL_TO='one@example.com, two@example.com, one@example.com' php scripts/generate-mail-config.php "$cfg"
+          php -r '$c = require $argv[1]; exit(count($c["to"]) === 2 ? 0 : 1);' "$cfg"
+          before="$(sha256sum "$cfg")"
+          if MAIL_FROM='no-reply@cassette.by' MAIL_TO='invalid' php scripts/generate-mail-config.php "$cfg"; then exit 1; fi
+          test "$before" = "$(sha256sum "$cfg")"
+          test "$(stat -c '%a' "$cfg")" = 600
+      - name: Fetch published CMS data
+        env:
+          DATOCMS_API_TOKEN: ${{ secrets.DATOCMS_API_TOKEN || secrets.VUE_APP_CMS_DATOCMS_API_TOKEN }}
+        run: |
+          test -n "$DATOCMS_API_TOKEN"
+          node scripts/fetch-cms.mjs
+      - name: Build SPA
+        run: npm run build
+      - name: Validate public build and scan for DatoCMS credential
+        env:
+          DATOCMS_API_TOKEN: ${{ secrets.DATOCMS_API_TOKEN || secrets.VUE_APP_CMS_DATOCMS_API_TOKEN }}
+        run: |
+          python3 scripts/deploy-ftps.py validate
+          python3 scripts/check-build-secret.py
+      - name: Read-only FTPS preflight
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'preflight'
+        env:
+          FTP_HOST: ${{ vars.FTP_HOST }}
+          FTP_DIR: ${{ vars.FTP_DIR }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: |
+          umask 077
+          private_dir="$(mktemp -d "$RUNNER_TEMP/cassette-mail.XXXXXXXX")"
+          trap 'rm -rf -- "$private_dir"' EXIT
+          php scripts/generate-mail-config.php "$private_dir/cassette-mail-config.php"
+          php -l "$private_dir/cassette-mail-config.php"
+          python3 scripts/deploy-ftps.py preflight
+      - name: Generate and deploy private configuration and public SPA
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'deploy'
+        env:
+          FTP_HOST: ${{ vars.FTP_HOST }}
+          FTP_DIR: ${{ vars.FTP_DIR }}
+          FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
+          FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
+          MAIL_FROM: ${{ vars.MAIL_FROM }}
+          MAIL_TO: ${{ secrets.MAIL_TO }}
+        run: |
+          umask 077
+          private_dir="$(mktemp -d "$RUNNER_TEMP/cassette-mail.XXXXXXXX")"
+          trap 'rm -rf -- "$private_dir"' EXIT
+          php scripts/generate-mail-config.php "$private_dir/cassette-mail-config.php"
+          php -l "$private_dir/cassette-mail-config.php"
+          python3 scripts/deploy-ftps.py deploy --config "$private_dir/cassette-mail-config.php"
+      - name: Check public site after deploy
+        if: github.event_name == 'workflow_dispatch' && github.ref == 'refs/heads/main' && inputs.mode == 'deploy'
+        run: |
+          curl --fail --silent --show-error --max-time 30 --output /dev/null https://cassette.by/
+          status="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' https://cassette.by/sendmail.php)"
+          test "$status" = 405
+          echo 'PUBLIC HTTP CHECK: OK'

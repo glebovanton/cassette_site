@@ -8,7 +8,7 @@ import {
   nextTick,
 } from 'vue';
 import { useStore } from 'vuex';
-import { debounce } from 'lodash';
+import { debounce } from 'quasar';
 
 const OfertaBanner = defineAsyncComponent(() => import('../components/OfertaBanner.vue'));
 const PageLeft = defineAsyncComponent(() => import('../components/PageLeft.vue'));

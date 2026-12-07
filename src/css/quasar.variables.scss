@@ -58,12 +58,3 @@ $break--extra: 125rem; // Triggers at 2000px
     @content;
   }
 }
-
-:export {
-  breakXs: math.div($break--xs * 16, 1rem);
-  breakBase: math.div($break--base * 16, 1rem);
-  breakSmall: math.div($break--small * 16, 1rem);
-  breakMedium: math.div($break--medium * 16, 1rem);
-  breakLarge: math.div($break--large * 16, 1rem);
-  breakExtra: math.div($break--extra * 16, 1rem);
-}
