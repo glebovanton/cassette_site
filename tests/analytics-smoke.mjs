@@ -46,7 +46,10 @@ function browser({ path = '/', lang = 'be', origin = ORIGIN, spa = false, ready 
     },
     addEventListener: (type, cb) => listeners.set(type, cb),
   };
-  const code = mode === 'opt-out' ? source.replace("const DEFAULT_MODE = 'opt-in';", "const DEFAULT_MODE = 'opt-out';") : source;
+  const code = source.replace(
+    /const DEFAULT_MODE = '(opt-in|opt-out)';/,
+    `const DEFAULT_MODE = '${mode}';`
+  );
   const run = () => vm.runInNewContext(code, { window: w, document: doc, URL, Date });
   run();
   const [panel, settings] = stack.children;

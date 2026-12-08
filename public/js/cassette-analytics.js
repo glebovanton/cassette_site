@@ -11,7 +11,7 @@
   const MAX_AGE = 180 * 24 * 60 * 60 * 1000;
   // Use opt-out only if the site operator has established a lawful basis
   // for default-on analytics in every applicable jurisdiction.
-  const DEFAULT_MODE = 'opt-in';
+  const DEFAULT_MODE = 'opt-out';
   const production = w.location.origin === ORIGIN;
   const disableKey = 'ga-disable-' + ID;
   const texts = {
