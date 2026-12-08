@@ -44,7 +44,9 @@ const teachers = computed(() => (
               v-if="teacher.url"
               class="teacher img-responsive"
               :src="teacher.url"
-              alt="teacher"
+              loading="lazy"
+              decoding="async"
+              :alt="[teacher.name, teacher.surname].filter(Boolean).join(' ')"
             />
             <span class="team-per"
             >{{ teacher.name }} {{ teacher.surname }}</span

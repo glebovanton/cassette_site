@@ -20,6 +20,8 @@ CMS_PRIVATE = {CMS_CONFIG, 'cassette-cms-cache.json', 'cassette-cms-refresh.lock
 CMS_COLLECTIONS = ('allServices', 'allStudents', 'allTeachers', 'allFeedbacks', 'allPrices')
 PUBLIC = '/public_html'
 HOST = 's2.open.by'
+# Explicit static entry points; do not overwrite live .htaccess.
+ROUTE_ENTRIES = ('students/index.html', 'feedback/index.html', 'temp/index.html')
 
 
 def require(condition, message):
@@ -47,7 +49,7 @@ def inventory(root):
         if path.suffix.lower() == '.map':
             continue  # Never publish source maps in this workflow.
         files.append(rel)
-    require({'index.html', 'sendmail.php', 'cms.php'}.issubset(files), 'Required build files missing')
+    require({'index.html', 'sendmail.php', 'cms.php', *ROUTE_ENTRIES}.issubset(files), 'Required build files missing')
     return sorted(files, key=lambda x: (2 if x == 'index.html' else 1 if x in {'sendmail.php', 'cms.php'} else 0, x))
 
 
@@ -150,6 +152,19 @@ def check_public_cms():
     print('PUBLIC CMS CHECK: OK', flush=True)
 
 
+def check_public_route(relative, source):
+    route = '/' + relative.removesuffix('index.html')
+    expected = source.read_bytes()
+    urls = {f'https://{host}{route}' for host in ('cassette.by', 'www.cassette.by')}
+    for url in sorted(urls):
+        request = Request(url, headers={'Accept': 'text/html', 'Accept-Encoding': 'identity', 'Cache-Control': 'no-cache'})
+        with urlopen(request, timeout=20) as response:
+            require(response.status == 200 and response.geturl() in urls, 'SPA route unavailable')
+            require(response.headers.get_content_type() == 'text/html', 'SPA route is not HTML')
+            require(response.read(len(expected) + 1) == expected, 'SPA route does not match uploaded build')
+    print(f'PUBLIC ROUTE CHECK: OK ({route})', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('mode', choices=['validate', 'preflight', 'deploy'])
@@ -189,7 +204,7 @@ def main():
         check_cross_directory_rename(ftp)
         # Assets first, while old index and old handler are still live.
         for rel in files:
-            if rel in {'index.html', 'sendmail.php', 'cms.php'}:
+            if rel in {'index.html', 'sendmail.php', 'cms.php', *ROUTE_ENTRIES}:
                 continue
             stage = 'public assets and pages'
             ensure_parent(ftp, rel)
@@ -202,6 +217,14 @@ def main():
         replace(ftp, PUBLIC + '/cms.php', args.dist / 'cms.php', '644')
         stage = 'public CMS check'
         check_public_cms()
+        # Static route files depend on the new assets and CMS. Verify actual
+        # direct GETs before switching the home page to History mode.
+        for rel in ROUTE_ENTRIES:
+            stage = 'SPA route upload ' + rel
+            ensure_parent(ftp, rel)
+            replace(ftp, PUBLIC + '/' + rel, args.dist / rel, '644')
+            stage = 'public SPA route check ' + rel
+            check_public_route(rel, args.dist / rel)
         stage = 'private mail configuration'
         replace(ftp, '/' + CONFIG, args.config, '600')
         print('PRIVATE CONFIG 0600: OK', flush=True)

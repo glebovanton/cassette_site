@@ -24,7 +24,7 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
 </script>
 
 <template>
-  <div class="page page-left">
+  <div id="cassette-info" class="page page-left">
     <div v-if="requestData" class="page-inner full-height">
       <AboutUsSection :isInfoOpened="isInfoOpened" />
       <PricesSection :isInfoOpened="isInfoOpened" />
@@ -64,6 +64,8 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
               <div class="col-sm-3 col-xs-6">
                 <img
                   class="img-responsive"
+                  loading="lazy"
+                  decoding="async"
                   src="../statics/img/client1.svg"
                   alt="client"
                 />
@@ -71,6 +73,8 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
               <div class="col-sm-3 col-xs-6">
                 <img
                   class="img-responsive"
+                  loading="lazy"
+                  decoding="async"
                   src="../statics/img/client2.svg"
                   alt="client"
                 />
@@ -78,6 +82,8 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
               <div class="col-sm-3 col-xs-6">
                 <img
                   class="img-responsive"
+                  loading="lazy"
+                  decoding="async"
                   src="../statics/img/client3.png"
                   alt="client"
                 />
@@ -85,6 +91,8 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
               <div class="col-sm-3 col-xs-6">
                 <img
                   class="img-responsive"
+                  loading="lazy"
+                  decoding="async"
                   src="../statics/img/client4.png"
                   alt="client"
                 />

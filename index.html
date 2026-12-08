@@ -1,21 +1,46 @@
 <!DOCTYPE html>
 <html lang="be" translate="no" class="notranslate">
   <head>
-    <script type="text/javascript">window.$crisp=[];window.CRISP_WEBSITE_ID="70e1c004-ec0d-43e4-9ff0-8e1b24599836";(function(){d=document;s=d.createElement("script");s.src="https://client.crisp.chat/l.js";s.async=1;d.getElementsByTagName("head")[0].appendChild(s);})();</script>
+    <meta charset="utf-8">
     <title><%= productName %></title>
 
-    <meta charset="utf-8">
     <meta name="description" content="<%= productDescription %>">
     <meta name="format-detection" content="telephone=no">
     <meta name="msapplication-tap-highlight" content="no">
     <meta name="theme-color" content="#1e1e1e">
-    <meta name="viewport" content="user-scalable=no, initial-scale=1, maximum-scale=1, minimum-scale=1, width=device-width<% if (ctx.mode.cordova || ctx.mode.capacitor) { %>, viewport-fit=cover<% } %>">
-    <link rel="icon" type="image/png" sizes="128x128" href="icons/favicon-128x128.png">
-    <link rel="icon" type="image/png" sizes="96x96" href="icons/favicon-96x96.png">
-    <link rel="icon" type="image/png" sizes="32x32" href="icons/favicon-32x32.png">
-    <link rel="icon" type="image/png" sizes="16x16" href="icons/favicon-16x16.png">
-    <link rel="icon" type="image/ico" href="favicon.ico">
+    <meta name="viewport" content="width=device-width, initial-scale=1<% if (ctx.mode.cordova || ctx.mode.capacitor) { %>, viewport-fit=cover<% } %>">
+    <link rel="icon" type="image/png" sizes="128x128" href="/icons/favicon-128x128.png">
+    <link rel="icon" type="image/png" sizes="96x96" href="/icons/favicon-96x96.png">
+    <link rel="icon" type="image/png" sizes="32x32" href="/icons/favicon-32x32.png">
+    <link rel="icon" type="image/png" sizes="16x16" href="/icons/favicon-16x16.png">
+    <link rel="icon" type="image/ico" href="/favicon.ico">
     <meta name="google" content="notranslate">
+    <link data-cassette-hero-preload rel="preload" as="image" type="image/webp" fetchpriority="high" href="/media/cassette-hero-1440-cd8fdadb63.webp" media="(max-width: 1000px)">
+    <link data-cassette-hero-preload rel="preload" as="image" type="image/webp" fetchpriority="high" href="/media/cassette-hero-1920-091e9b7059.webp" media="not all and (max-width: 1000px)">
+    <script>
+      window.$crisp = [];
+      window.CRISP_WEBSITE_ID = "70e1c004-ec0d-43e4-9ff0-8e1b24599836";
+      // Chat is non-critical to the first render. Retain the same website ID.
+      (function () {
+        var started = false;
+        function loadChat() {
+          if (started) return;
+          started = true;
+          var script = document.createElement('script');
+          script.src = 'https://client.crisp.chat/l.js';
+          script.async = true;
+          document.head.appendChild(script);
+        }
+        window.addEventListener('load', function () {
+          if ('requestIdleCallback' in window) {
+            window.requestIdleCallback(loadChat, { timeout: 1500 });
+          } else {
+            window.setTimeout(loadChat, 0);
+          }
+        }, { once: true });
+        window.setTimeout(loadChat, 5000);
+      })();
+    </script>
   </head>
   <body>
   <!-- Facebook Pixel Code -->

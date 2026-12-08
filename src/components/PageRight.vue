@@ -37,7 +37,7 @@ export default {
 </script>
 
 <template>
-  <div class="page page-right">
+  <div id="cassette-contacts" class="page page-right">
     <section
       class="container-fluid align-center animated sec-pad"
       :class="{ fadeInRight: isContactsOpened }"
@@ -128,6 +128,8 @@ export default {
     <section class="container map-sec">
       <q-img
         src="../statics/img/map.jpg"
+        loading="lazy"
+        :alt="selectedLanguage === 'Ru' ? 'Карта проезда' : 'Карта праезду'"
         spinner-color="white"
         style="height: 50vh; max-width: 100%;"
       />

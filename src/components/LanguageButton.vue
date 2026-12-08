@@ -18,9 +18,10 @@ export default {
       v-for="(language, index) in languages"
       :class="{ active: language.isSelected }"
       :key="index"
-      @click="$emit('select-language', language.name)"
     >
-      {{ language.label }}
+      <button type="button" :aria-pressed="language.isSelected" @click="$emit('select-language', language.name)">
+        {{ language.label }}
+      </button>
     </li>
   </ul>
 </template>
@@ -45,7 +46,17 @@ export default {
     justify-content: center;
     cursor: pointer;
     user-select: none;
-    padding: 0 0.5em;
+    padding: 0;
+    button {
+      color: inherit;
+      font: inherit;
+      background: transparent;
+      border: 0;
+      padding: 0;
+      white-space: nowrap;
+      width: 100%;
+      cursor: pointer;
+    }
     transition: all ease-in-out 0.5s;
     width: 30px;
     color: #ffffff7d;

@@ -3,6 +3,7 @@ import {
   createRouter, createMemoryHistory, createWebHistory, createWebHashHistory,
 } from 'vue-router';
 import routes from './routes';
+import { legacyHistoryTarget } from './history-compat.js';
 
 /*
  * If not building with SSR mode, you can
@@ -17,6 +18,11 @@ export default defineRouter((/* { store, ssrContext } */) => {
   const createHistory = import.meta.env.QUASAR_SERVER
     ? createMemoryHistory
     : (import.meta.env.QUASAR_VUE_ROUTER_MODE === 'history' ? createWebHistory : createWebHashHistory);
+
+  if (createHistory === createWebHistory) {
+    const target = legacyHistoryTarget(window.location);
+    if (target) window.history.replaceState(window.history.state, '', target);
+  }
 
   const Router = createRouter({
     scrollBehavior: () => ({ left: 0, top: 0 }),

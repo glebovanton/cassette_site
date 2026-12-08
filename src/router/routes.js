@@ -1,3 +1,5 @@
+import { pagePaths } from './history-compat.js';
+
 const routes = [
   {
     path: '/',
@@ -23,7 +25,7 @@ const routes = [
     },
   },
   {
-    path: '/students',
+    path: pagePaths.students,
     name: 'students',
     component: () => import('pages/StudentsPage.vue'),
     meta: {
@@ -41,7 +43,7 @@ const routes = [
     },
   },
   {
-    path: '/feedback',
+    path: pagePaths.feedback,
     name: 'feedback',
     component: () => import('pages/FeedbackPage.vue'),
     meta: {
@@ -59,7 +61,7 @@ const routes = [
     },
   },
   {
-    path: '/temp',
+    path: pagePaths.temp,
     name: 'temp',
     component: () => import('pages/TempPage.vue'),
     meta: {

@@ -19,7 +19,7 @@ export default {
     this.player = videojs(this.$refs.videoPlayer, {
       controls: true,
       autoplay: false,
-      preload: 'auto',
+      preload: 'none',
       fluid: true, // Responsive video player
       poster: this.thumbnail || defaultThumbnail,
     });
@@ -41,7 +41,7 @@ export default {
       ref="videoPlayer"
       class="video-js vjs-default-skin vjs-4-3"
       controls
-      preload="auto"
+      preload="none"
       :poster="thumbnail || defaultThumbnail"
     >
       <source :src="videoSrc" type="video/mp4" />

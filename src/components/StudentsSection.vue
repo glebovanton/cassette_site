@@ -59,7 +59,9 @@ const students = computed(() => (
             v-if="student.url"
             class="img-responsive student"
             :src="student.url"
-            alt="student image "
+            loading="lazy"
+            decoding="async"
+            :alt="[student.name, student.surname].filter(Boolean).join(' ')"
           />
           <p>
             <strong>{{ student.name }}</strong>

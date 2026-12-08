@@ -1,4 +1,6 @@
 import { defineConfig } from '#q-app';
+import { resolve } from 'node:path';
+import { createRouteEntries } from './scripts/create-route-entries.mjs';
 
 export default defineConfig(ctx => ({
   boot: ['vuex', 'axios', 'lazyload'],
@@ -13,7 +15,11 @@ export default defineConfig(ctx => ({
       node: 'node24',
     },
 
-    vueRouterMode: 'hash',
+    vueRouterMode: 'history',
+    publicPath: '/',
+    async afterBuild() {
+      if (ctx.mode.spa) await createRouteEntries(resolve(ctx.appPaths.appDir, 'dist/spa'));
+    },
     vueOptionsAPI: true,
 
     alias: {

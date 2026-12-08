@@ -64,13 +64,17 @@ class Tests(unittest.TestCase):
         (self.root / 'index.html').write_text('index')
         (self.root / 'sendmail.php').write_text('<?php')
         (self.root / 'cms.php').write_text('<?php')
+        for relative in d.ROUTE_ENTRIES:
+            entry = self.root / relative
+            entry.parent.mkdir()
+            entry.write_text('route')
 
     def test_inventory_order(self):
         (self.root / 'assets').mkdir()
         (self.root / 'assets/app.js').write_text('js')
         (self.root / 'assets/app.js.map').write_text('map')
         (self.root / '.htaccess').write_text('keep remote')
-        self.assertEqual(d.inventory(self.root), ['assets/app.js', 'cms.php', 'sendmail.php', 'index.html'])
+        self.assertEqual(d.inventory(self.root), ['assets/app.js', *sorted(d.ROUTE_ENTRIES), 'cms.php', 'sendmail.php', 'index.html'])
 
     def test_inventory_rejects_private_and_unexpected_php(self):
         for name in ('cassette-mail-config.php', '.env', 'bad.php', 'cms.json', 'cassette-cms-config.json', 'cassette-cms-cache.json', 'cassette-cms-refresh.lock', 'cassette-cms-temp-123'):
@@ -84,6 +88,27 @@ class Tests(unittest.TestCase):
         (self.root / 'cms.php').unlink()
         with self.assertRaises(ValueError):
             d.inventory(self.root)
+
+    def test_inventory_requires_routes(self):
+        (self.root / d.ROUTE_ENTRIES[0]).unlink()
+        with self.assertRaises(ValueError):
+            d.inventory(self.root)
+
+    def test_public_route_rejects_wrong_body(self):
+        relative = d.ROUTE_ENTRIES[0]
+        for body in (b'route', b'old root page'):
+            response = MagicMock()
+            response.__enter__.return_value = response
+            response.status = 200
+            response.geturl.return_value = 'https://cassette.by/students/'
+            response.headers.get_content_type.return_value = 'text/html'
+            response.read.return_value = body
+            with patch.object(d, 'urlopen', return_value=response):
+                if body == b'route':
+                    d.check_public_route(relative, self.root / relative)
+                else:
+                    with self.assertRaises(ValueError):
+                        d.check_public_route(relative, self.root / relative)
 
     def test_inventory_rejects_symlink(self):
         (self.root / 'link').symlink_to(self.root / 'index.html')
@@ -104,7 +129,7 @@ class Tests(unittest.TestCase):
             self.assertEqual(ftp.files, {'/cassette-mail-config.php': (b'old', '600')})
 
     def test_deploy_cms_before_index(self):
-        for healthy in (True, False):
+        for healthy, routes_healthy in ((True, True), (False, True), (True, False)):
             with tempfile.TemporaryDirectory() as private:
                 cfg = Path(private) / 'mail.php'
                 cms = Path(private) / 'cms.json'
@@ -118,6 +143,10 @@ class Tests(unittest.TestCase):
                     events.append(('health', None))
                     if not healthy:
                         raise ValueError('CMS offline')
+                def route_probe(relative, source):
+                    events.append(('route ' + relative, None))
+                    if not routes_healthy:
+                        raise ValueError('Direct route unavailable')
                 with ExitStack() as stack:
                     stack.enter_context(patch.dict(os.environ, {'FTP_HOST': d.HOST, 'FTP_DIR': d.PUBLIC,
                                                                'FTP_USERNAME': 'test', 'FTP_PASSWORD': 'test'}))
@@ -128,12 +157,18 @@ class Tests(unittest.TestCase):
                     stack.enter_context(patch.object(d, 'FTP_TLS', return_value=MagicMock()))
                     stack.enter_context(patch.object(d, 'replace', side_effect=replace))
                     stack.enter_context(patch.object(d, 'check_public_cms', side_effect=probe))
+                    stack.enter_context(patch.object(d, 'check_public_route', side_effect=route_probe))
                     result = d.main()
                 expected = [('/' + d.CMS_CONFIG, '600'), (d.PUBLIC + '/cms.php', '644'), ('health', None)]
                 if healthy:
+                    for relative in d.ROUTE_ENTRIES:
+                        expected.extend([(d.PUBLIC + '/' + relative, '644'), ('route ' + relative, None)])
+                        if not routes_healthy:
+                            break
+                if healthy and routes_healthy:
                     expected.extend([('/' + d.CONFIG, '600'), (d.PUBLIC + '/sendmail.php', '644'),
                                      (d.PUBLIC + '/index.html', '644')])
-                self.assertEqual(result, 0 if healthy else 1)
+                self.assertEqual(result, 0 if healthy and routes_healthy else 1)
                 self.assertEqual(events, expected)
 
     def test_cross_directory_probe(self):

@@ -274,3 +274,14 @@ strong {
     color: black;
   }
 }
+
+/* Keep keyboard focus visible, including on the dark landing screen. */
+:where(a, button, input, textarea, select, [tabindex]):focus-visible {
+  outline: 2px solid #fff !important;
+  outline-offset: 3px;
+  box-shadow: 0 0 0 2px #1e1e1e;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animated { animation-duration: 0.01ms !important; }
+}

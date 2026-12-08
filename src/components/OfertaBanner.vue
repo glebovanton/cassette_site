@@ -47,7 +47,7 @@ const selectedLanguageIndex = computed(() => store.state.StoreCassette.selectedL
         и с информацией, размещенной на сайте Исполнителя в момент принятия
         Исполнителем заказа.
       </p>
-      <span class="close" @click="$emit('trigerOferta')">✕</span>
+      <button type="button" class="close" :aria-label="selectedLanguageIndex === 1 ? 'Зачыніць' : 'Закрыть'" @click="$emit('trigerOferta')">✕</button>
     </div>
   </div>
 </template>
@@ -92,6 +92,11 @@ const selectedLanguageIndex = computed(() => store.state.StoreCassette.selectedL
     }
   }
   .close {
+    color: inherit;
+    padding: 0;
+    border: 0;
+    background: transparent;
+    line-height: inherit;
     position: absolute;
     top: 4px;
     right: 8px;

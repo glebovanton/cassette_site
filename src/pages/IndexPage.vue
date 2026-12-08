@@ -71,7 +71,7 @@ watch(isOfertaOpened, (newValue) => {
         <div class="intro">
           <div class="side side-left" :key="`side-left-${isInfoOpened}-${isContactsOpened}`">
             <div class="call-to-action about">
-              <div @click="isInfoOpened = !isInfoOpened">
+              <button type="button" class="panel-toggle" :aria-expanded="isInfoOpened" aria-controls="cassette-info" @click="isInfoOpened = !isInfoOpened">
                 <span
                   v-if="!isInfoOpened"
                   class="goto-next"
@@ -92,16 +92,13 @@ watch(isOfertaOpened, (newValue) => {
                   <template v-else>зачыніць X</template>
                   <span class="add-sep"></span>
                 </span>
-              </div>
+              </button>
             </div>
             <div class="side-left-overlay"></div>
           </div>
           <div class="side side-right" :key="`side-right-${isInfoOpened}-${isContactsOpened}`">
-            <div
-              class="call-to-action contact"
-              @click="isContactsOpened = !isContactsOpened"
-            >
-              <div>
+            <div class="call-to-action contact">
+              <button type="button" class="panel-toggle" :aria-expanded="isContactsOpened" aria-controls="cassette-contacts" @click="isContactsOpened = !isContactsOpened">
                 <span
                   v-if="!isContactsOpened"
                   class="goto-next"
@@ -120,17 +117,17 @@ watch(isOfertaOpened, (newValue) => {
                   <template v-else>зачыніць X</template>
                   <span class="add-sep"></span>
                 </span>
-              </div>
+              </button>
             </div>
             <div
               class="col-xs-12 align-center sec-pad-left sec-pad-right main-content text-center"
             >
               <header class="logo">
-                <img src="../statics/img/logo.svg" alt="logo" />
+                <img src="../statics/img/logo.svg" alt="Cassette" />
               </header>
               <section class="intro-text">
                 <div class="ani-wrap">
-                  <h1 class="header1 animated slideInUp">
+                  <h1 class="header1">
                     <template v-if="selectedLanguage === 'Ru'"
                       >Музыкальная студия в Минске</template
                     >
@@ -138,7 +135,7 @@ watch(isOfertaOpened, (newValue) => {
                   </h1>
                 </div>
                 <div class="ani-wrap">
-                  <h5 class="animated slideInUp"></h5>
+                  <div aria-hidden="true" class="hero-heading-spacing"></div>
                 </div>
                 <p class="col-lg-10 col-sm-12 align-center cloud thin">
                   <template v-if="selectedLanguage === 'Ru'"
@@ -162,15 +159,15 @@ watch(isOfertaOpened, (newValue) => {
                       </span>
                       <span class="mask"></span
                     ></a>
-                    <span class="btn btn-default md-trigger left"
-                      ><span class="button-label" @click="makeDebouncedAppointment">
+                    <button type="button" class="btn btn-default md-trigger left" @click="makeDebouncedAppointment" aria-controls="cassette-contacts"
+                      ><span class="button-label">
                         <template v-if="selectedLanguage === 'Ru'"
                           >Записаться</template
                         >
                         <template v-else>Запісацца</template>
                       </span>
                       <span class="mask"></span
-                    ></span>
+                    ></button>
                   </div>
                 </section>
                 <div class="clearfix"></div>
@@ -182,6 +179,7 @@ watch(isOfertaOpened, (newValue) => {
                   <li>
                     <a
                       href="https://www.facebook.com/Studio-Cassette-111576523718276/"
+                      aria-label="Facebook"
                       class="social-icon"
                     >
                       <i class="fab fa-facebook-f"></i>
@@ -191,6 +189,7 @@ watch(isOfertaOpened, (newValue) => {
                   <li>
                     <a
                       href="https://vk.com/studio.cassette"
+                      aria-label="VK"
                       class="social-icon"
                     >
                       <i class="fab fa-vk"></i>
@@ -200,6 +199,7 @@ watch(isOfertaOpened, (newValue) => {
                   <li>
                     <a
                       href="https://www.instagram.com/studio.cassette/"
+                      aria-label="Instagram"
                       class="social-icon"
                     >
                       <i class="fab fa-instagram"></i>
@@ -210,6 +210,7 @@ watch(isOfertaOpened, (newValue) => {
                     <a
                       title="@SvetaMolokova"
                       href="https://t.me/+375291777085"
+                      aria-label="Telegram"
                       class="social-icon"
                     >
                       <i class="fab fa-telegram-plane"></i>
@@ -239,7 +240,7 @@ watch(isOfertaOpened, (newValue) => {
 </template>
 
 <style lang="scss" scoped>
-@import "../assets/css/animate.css";
+@import "../assets/css/cassette-animations.css";
 @import "../assets/css/component2.css";
 @import "../assets/css/inputtext.css";
 @import "../assets/css/default-skin/default-skin.css";
@@ -538,7 +539,10 @@ p.tagline,
 
 .side-left,
 .side-right {
-  background: transparent url("../statics/img/mainbg2.jpg") no-repeat fixed center;
+  background: transparent url("/media/cassette-hero-1920-091e9b7059.webp") no-repeat fixed center;
+  @media only screen and (max-width: 1000px) {
+    background-image: url("/media/cassette-hero-1440-cd8fdadb63.webp");
+  }
   background-size: cover !important;
 }
 
@@ -911,6 +915,8 @@ p.tagline,
   border: 2px solid #fff;
 }
 
+.hero-heading-spacing { margin-bottom: 15px; }
+
 .ani-wrap {
   position: relative;
   overflow: hidden;
@@ -1203,10 +1209,24 @@ p.tagline,
   height: 20px;
   width: 150px;
 }
-.call-to-action div {
+.call-to-action .panel-toggle {
   cursor: pointer;
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: inherit;
+  text-align: inherit;
 }
-.call-to-action div .add-sep {
+.about .panel-toggle .goto-next,
+.about .panel-toggle .goto-close {
+  top: 0;
+}
+.call-to-action .panel-toggle .add-sep {
   background: #fff none repeat scroll 0 0;
   height: 2px;
   display: block !important;
@@ -1217,7 +1237,8 @@ p.tagline,
   -webkit-transition: all 0.3s ease-in-out 0s;
   transition: all 0.3s ease-in-out 0s;
 }
-.call-to-action div:hover .add-sep {
+.call-to-action .panel-toggle:hover .add-sep,
+.call-to-action .panel-toggle:focus-visible .add-sep {
   width: 100%;
 }
 .call-to-action .goto-next,
