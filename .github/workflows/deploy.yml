@@ -61,6 +61,7 @@ jobs:
           node tests/cms-client-smoke.mjs
           node tests/history-routes-smoke.mjs
           node tests/analytics-smoke.mjs
+          node tests/player-smoke.mjs
           php -l scripts/generate-mail-config.php
           python3 tests/mail-smoke.py
           python3 tests/ftps-deploy-smoke.py
