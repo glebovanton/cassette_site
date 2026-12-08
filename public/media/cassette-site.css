@@ -1,0 +1,49 @@
+/* Shared styles for the pre-rendered preview, Vue service links and static pages. */
+:root { --cassette-hero: url('/media/cassette-hero-1920-091e9b7059.webp'); }
+@media (max-width: 1000px) {
+  :root { --cassette-hero: url('/media/cassette-hero-1440-cd8fdadb63.webp'); }
+}
+.cassette-service-nav { display: flex; flex-wrap: wrap; align-items: center; gap: .35rem .85rem; margin: .85rem 0 0; }
+.cassette-service-nav a { color: #fff; font: 400 .9rem/1.5 Roboto, Arial, sans-serif; text-decoration: underline; text-underline-offset: .2em; }
+.cassette-service-nav a:hover { color: #ffcd91; }
+.cassette-static, .cassette-static * { box-sizing: border-box; }
+.cassette-static { color: #f7f3ef; background: #1e1e1e; font: 400 16px/1.6 Arial, sans-serif; min-height: 100vh; }
+.cassette-static a { color: #fff; text-decoration: underline; text-underline-offset: .2em; }
+.cassette-static a:focus-visible, .cassette-service-nav a:focus-visible { outline: 2px solid #fff; outline-offset: 4px; }
+.cassette-static p { font: inherit; color: inherit; margin: .65rem 0; }
+.cassette-static h1, .cassette-static h2 { color: inherit; font: 400 2.5rem/1.15 Arial, sans-serif; text-transform: none; letter-spacing: normal; margin: 0 0 1rem; }
+.cassette-static h2 { font-size: 1.45rem; margin-top: 1.75rem; }
+.cassette-static h3 { font: 600 1rem/1.4 Arial, sans-serif; padding: 0; margin: 1rem 0 .4rem; }
+.cassette-static-header { display: flex; gap: 1rem; align-items: center; justify-content: space-between; flex-wrap: wrap; }
+.cassette-static-header img { display: block; width: 100px; height: auto; }
+.cassette-static-language { display: flex; gap: .7rem; }
+.cassette-static-language a[aria-current] { font-weight: 700; }
+.cassette-static-container { width: min(100% - 2rem, 850px); margin-inline: auto; padding: 1.25rem 0 3rem; }
+.cassette-static-hero { position: relative; min-height: 100vh; padding: 1.5rem 40px; background: linear-gradient(rgba(0,0,0,.58),rgba(0,0,0,.58)),var(--cassette-hero) center/cover no-repeat; }
+.cassette-static-hero .cassette-static-content { width: 50%; margin-left: auto; padding: 0 40px; max-width: 620px; }
+.cassette-static-hero .cassette-static-logo { width: 135px; height: auto; display: block; }
+.cassette-static-hero h1 { font-size: clamp(2.1rem, 4vw, 3.75rem); max-width: 442px; }
+.cassette-static-hero .cassette-static-language { position: absolute; right: 90px; top: 45px; }
+.cassette-static-hero .cassette-static-content p { max-width: 440px; }
+.cassette-static-actions { display: flex; flex-wrap: wrap; gap: .7rem; margin-top: 1.25rem; }
+.cassette-static-actions a { display: inline-flex; align-items: center; justify-content: center; border: 1px solid #fff; padding: .5rem .85rem; text-decoration: none; color: #fff; font-size: .95rem; }
+.cassette-static-actions a:hover { color: #1e1e1e; background: #fff; }
+.cassette-static-section { margin: 1.5rem 0; }
+.cassette-static-article { border-top: 1px solid #ffffff33; margin-top: 1rem; padding-top: 1rem; }
+.cassette-static-article img { width: min(100%, 240px); height: auto; display: block; margin-bottom: .5rem; }
+.cassette-static-crumb { margin: 1.5rem 0; font-size: .85rem; }
+.cassette-static-address { margin-top: 2rem; padding: 1.25rem; border: 1px solid #ffffff40; background: #29231e; }
+.cassette-static-address address { font-style: normal; }
+.cassette-static-footer { margin-top: 2rem; font-size: .875rem; }
+@media (max-width: 1024px) {
+  .cassette-static-hero { padding: 0 40px; }
+  .cassette-static-hero .cassette-static-content { width: 100%; max-width: none; margin: 0; padding: 0; }
+  .cassette-static-hero .cassette-static-language { right: 20px; top: 45px; }
+  .cassette-static-hero h1 { font-size: 2.5rem; }
+}
+@media (max-width: 480px) {
+  .cassette-static-container { width: calc(100% - 2rem); }
+  .cassette-static h1 { font-size: 2rem; }
+  .cassette-static-hero h1 { font-size: 2.2rem; }
+  .cassette-static-hero .cassette-static-language { right: 15px; }
+}

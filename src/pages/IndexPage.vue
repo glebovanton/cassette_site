@@ -5,51 +5,101 @@ import {
   defineAsyncComponent,
   watch,
   onMounted,
+  onBeforeUnmount,
   nextTick,
 } from 'vue';
 import { useStore } from 'vuex';
+import { useRoute } from 'vue-router';
+import { site, pageInfo, serviceIds, pagePath } from 'src/site/pages.js';
+import OfertaBanner from '../components/OfertaBanner.vue';
 import { debounce } from 'quasar';
 
-const OfertaBanner = defineAsyncComponent(() => import('../components/OfertaBanner.vue'));
 const PageLeft = defineAsyncComponent(() => import('../components/PageLeft.vue'));
 const PageRight = defineAsyncComponent(() => import('../components/PageRight.vue'));
 
 const store = useStore();
+const route = useRoute();
 
 const isInfoOpened = ref(false);
 const isContactsOpened = ref(false);
-const isOfertaOpened = ref(true);
+const readOferta = () => {
+  try { return localStorage.getItem('isOfertaOpened') !== 'false'; } catch { return true; }
+};
+const isOfertaOpened = ref(readOferta());
+const pageLeft = ref(null);
 const pageRight = ref(null);
+const mediaQuery = typeof window !== 'undefined' ? window.matchMedia('(max-width: 1024px)') : null;
+const isSmallScreen = ref(mediaQuery?.matches ?? true);
+const infoVisited = ref(false);
+const contactsVisited = ref(false);
+const pendingContact = ref(false);
+const pendingPrices = ref(false);
 
 const selectedLanguage = computed(() => store.getters['StoreCassette/selectedLanguage']);
+const locale = computed(() => selectedLanguage.value === 'Ru' ? 'ru' : 'be');
+const seo = computed(() => pageInfo('home', locale.value));
+const language = computed(() => site.locales[locale.value]);
 
-const checkStorageIsOfertaOpened = () => {
-  const isOfertaInStorage = localStorage.isOfertaOpened;
-  if (typeof isOfertaInStorage !== 'undefined' && isOfertaInStorage !== null) {
-    isOfertaOpened.value = JSON.parse(isOfertaInStorage);
-  }
+const toggleInfo = () => {
+  isInfoOpened.value = !isInfoOpened.value;
+  if (isInfoOpened.value) isContactsOpened.value = false;
 };
+const toggleContacts = () => {
+  isContactsOpened.value = !isContactsOpened.value;
+  if (isContactsOpened.value) isInfoOpened.value = false;
+};
+watch(isInfoOpened, (opened) => { if (opened) infoVisited.value = true; }, { flush: 'sync' });
+watch(isContactsOpened, (opened) => { if (opened) contactsVisited.value = true; }, { flush: 'sync' });
 
-const makeDebouncedAppointment = debounce(async () => {
+const showContact = async () => {
+  pendingContact.value = true;
+  isInfoOpened.value = false;
   isContactsOpened.value = true;
   await nextTick();
-
-  pageRight.value?.focus?.();
-
-  const el = pageRight.value?.$el?.querySelector('input, textarea, button, [tabindex]');
-  el?.focus?.();
-}, 300);
-
-const trigerOferta = () => {
-  isOfertaOpened.value = !isOfertaOpened.value;
+  focusContact();
 };
+const focusContact = () => {
+  const root = pageRight.value?.$el;
+  if (!pendingContact.value || !root?.querySelector) return;
+  pendingContact.value = false;
+  const el = root.querySelector('input, textarea');
+  if (isSmallScreen.value) root.scrollIntoView({ block: 'start' });
+  el?.focus({ preventScroll: true });
+};
+const showPrices = async () => {
+  pendingPrices.value = true;
+  isContactsOpened.value = false;
+  isInfoOpened.value = true;
+  await nextTick();
+  scrollPrices();
+};
+const scrollPrices = () => {
+  const root = pageLeft.value?.$el;
+  if (!pendingPrices.value || !root?.querySelector) return;
+  pendingPrices.value = false;
+  root.querySelector('#cassette-prices')?.scrollIntoView({ block: 'start' });
+};
+watch(pageRight, focusContact, { flush: 'post' });
+watch(pageLeft, scrollPrices, { flush: 'post' });
+const makeDebouncedAppointment = debounce(showContact, 300);
+const syncViewport = (event) => { isSmallScreen.value = event.matches; };
+const trigerOferta = () => { isOfertaOpened.value = !isOfertaOpened.value; };
 
 onMounted(() => {
-  checkStorageIsOfertaOpened();
+  mediaQuery?.addEventListener('change', syncViewport);
+  if (route.query.contact === '1') showContact();
+  else if (route.query.info === '1') showPrices();
 });
-
-watch(isOfertaOpened, (newValue) => {
-  localStorage.isOfertaOpened = newValue;
+onBeforeUnmount(() => {
+  mediaQuery?.removeEventListener('change', syncViewport);
+  makeDebouncedAppointment.cancel?.();
+});
+watch(() => [route.query.contact, route.query.info], ([contact, info]) => {
+  if (contact === '1') showContact();
+  else if (info === '1') showPrices();
+});
+watch(isOfertaOpened, (value) => {
+  try { localStorage.setItem('isOfertaOpened', String(value)); } catch { /* Storage is optional. */ }
 });
 </script>
 
@@ -71,7 +121,7 @@ watch(isOfertaOpened, (newValue) => {
         <div class="intro">
           <div class="side side-left" :key="`side-left-${isInfoOpened}-${isContactsOpened}`">
             <div class="call-to-action about">
-              <button type="button" class="panel-toggle" :aria-expanded="isInfoOpened" aria-controls="cassette-info" @click="isInfoOpened = !isInfoOpened">
+              <button type="button" class="panel-toggle" :aria-expanded="isInfoOpened" aria-controls="cassette-info" @click="toggleInfo">
                 <span
                   v-if="!isInfoOpened"
                   class="goto-next"
@@ -98,7 +148,7 @@ watch(isOfertaOpened, (newValue) => {
           </div>
           <div class="side side-right" :key="`side-right-${isInfoOpened}-${isContactsOpened}`">
             <div class="call-to-action contact">
-              <button type="button" class="panel-toggle" :aria-expanded="isContactsOpened" aria-controls="cassette-contacts" @click="isContactsOpened = !isContactsOpened">
+              <button type="button" class="panel-toggle" :aria-expanded="isContactsOpened" aria-controls="cassette-contacts" @click="toggleContacts">
                 <span
                   v-if="!isContactsOpened"
                   class="goto-next"
@@ -123,34 +173,22 @@ watch(isOfertaOpened, (newValue) => {
               class="col-xs-12 align-center sec-pad-left sec-pad-right main-content text-center"
             >
               <header class="logo">
-                <img src="../statics/img/logo.svg" alt="Cassette" />
+                <img :src="site.logo" width="405" height="379" alt="Cassette" decoding="async" />
               </header>
               <section class="intro-text">
                 <div class="ani-wrap">
-                  <h1 class="header1">
-                    <template v-if="selectedLanguage === 'Ru'"
-                      >Музыкальная студия в Минске</template
-                    >
-                    <template v-else>Музычная студыя ў Мінску</template>
-                  </h1>
+                  <h1 class="header1">{{ seo.h1 }}</h1>
                 </div>
                 <div class="ani-wrap">
                   <div aria-hidden="true" class="hero-heading-spacing"></div>
                 </div>
-                <p class="col-lg-10 col-sm-12 align-center cloud thin">
-                  <template v-if="selectedLanguage === 'Ru'"
-                    >Любовь к жизни начинается с музыки...</template
-                  >
-                  <template v-else
-                    >Любоў да жыцця пачынаецца з музыкі ...</template
-                  >
-                </p>
+                <p class="col-lg-10 col-sm-12 align-center cloud thin">{{ language.tagline }}</p>
                 <div class="clearfix"></div>
                 <section class="margin-top-xs-20">
                   <div class="notify-btn main-menu">
                     <a
                       class="btn btn-default md-trigger left"
-                      href="tel:+375291777085"
+                      :href="`tel:${site.telephone}`"
                       ><span class="button-label">
                         <template v-if="selectedLanguage === 'Ru'"
                           >позвонить</template
@@ -170,6 +208,9 @@ watch(isOfertaOpened, (newValue) => {
                     ></button>
                   </div>
                 </section>
+                <nav class="cassette-service-nav" :aria-label="language.directions">
+                  <a v-for="id in serviceIds" :key="id" :href="pagePath(id, locale)">{{ site.pages[id][locale].label }}</a>
+                </nav>
                 <div class="clearfix"></div>
               </section>
             </div>
@@ -225,14 +266,19 @@ watch(isOfertaOpened, (newValue) => {
           </div>
         </div>
         <PageLeft
+          v-if="isSmallScreen || infoVisited"
+          ref="pageLeft"
           :isInfoOpened="isInfoOpened"
           :selectedLanguage="selectedLanguage"
         />
+        <div v-else id="cassette-info" class="page page-left" aria-hidden="true"></div>
         <PageRight
-          :isContactsOpened="isContactsOpened"
+          v-if="isSmallScreen || contactsVisited"
           ref="pageRight"
+          :isContactsOpened="isContactsOpened"
           :selectedLanguage="selectedLanguage"
         />
+        <div v-else id="cassette-contacts" class="page page-right" aria-hidden="true"></div>
       </div>
     </div>
     <OfertaBanner v-if="isOfertaOpened" @trigerOferta="trigerOferta" />
@@ -539,10 +585,7 @@ p.tagline,
 
 .side-left,
 .side-right {
-  background: transparent url("/media/cassette-hero-1920-091e9b7059.webp") no-repeat fixed center;
-  @media only screen and (max-width: 1000px) {
-    background-image: url("/media/cassette-hero-1440-cd8fdadb63.webp");
-  }
+  background: transparent var(--cassette-hero) no-repeat fixed center;
   background-size: cover !important;
 }
 
@@ -746,6 +789,7 @@ p.tagline,
   display: inline-block;
   img {
     width: 135px;
+    height: auto;
   }
 }
 

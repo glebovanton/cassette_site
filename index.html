@@ -17,48 +17,12 @@
     <meta name="google" content="notranslate">
     <link data-cassette-hero-preload rel="preload" as="image" type="image/webp" fetchpriority="high" href="/media/cassette-hero-1440-cd8fdadb63.webp" media="(max-width: 1000px)">
     <link data-cassette-hero-preload rel="preload" as="image" type="image/webp" fetchpriority="high" href="/media/cassette-hero-1920-091e9b7059.webp" media="not all and (max-width: 1000px)">
-    <script>
-      window.$crisp = [];
-      window.CRISP_WEBSITE_ID = "70e1c004-ec0d-43e4-9ff0-8e1b24599836";
-      // Chat is non-critical to the first render. Retain the same website ID.
-      (function () {
-        var started = false;
-        function loadChat() {
-          if (started) return;
-          started = true;
-          var script = document.createElement('script');
-          script.src = 'https://client.crisp.chat/l.js';
-          script.async = true;
-          document.head.appendChild(script);
-        }
-        window.addEventListener('load', function () {
-          if ('requestIdleCallback' in window) {
-            window.requestIdleCallback(loadChat, { timeout: 1500 });
-          } else {
-            window.setTimeout(loadChat, 0);
-          }
-        }, { once: true });
-        window.setTimeout(loadChat, 5000);
-      })();
-    </script>
+    <link data-cassette-hero-preload rel="preload" as="image" type="image/webp" href="/media/cassette-logo-405-d9c951bdfb.webp">
+    <link rel="stylesheet" href="/media/cassette-site.css">
+    <script defer src="/js/cassette-integrations.js"></script>
   </head>
   <body>
-  <!-- Facebook Pixel Code -->
-  <script>
-    !function(f,b,e,v,n,t,s)
-    {if(f.fbq)return;n=f.fbq=function(){n.callMethod?
-      n.callMethod.apply(n,arguments):n.queue.push(arguments)};
-      if(!f._fbq)f._fbq=n;n.push=n;n.loaded=!0;n.version='2.0';
-      n.queue=[];t=b.createElement(e);t.async=!0;
-      t.src=v;s=b.getElementsByTagName(e)[0];
-      s.parentNode.insertBefore(t,s)}(window, document,'script',
-      'https://connect.facebook.net/en_US/fbevents.js');
-    fbq('init', '418803059312745');
-    fbq('track', 'PageView');
-  </script>
-  <noscript>
-    <img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=418803059312745&ev=PageView&noscript=1" alt="facebook"/></noscript>
-  <!-- End Facebook Pixel Code -->
+    <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=418803059312745&amp;ev=PageView&amp;noscript=1" alt=""/></noscript>
     <!-- quasar:entry-point -->
   </body>
 </html>

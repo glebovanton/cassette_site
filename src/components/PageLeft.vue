@@ -1,6 +1,7 @@
 <script setup>
 import { computed, toRefs } from 'vue';
 import { useStore } from 'vuex';
+import { localizedPath } from 'src/site/pages.js';
 import AboutUsSection from 'src/components/AboutUsSection.vue';
 import PricesSection from 'src/components/PricesSection.vue';
 import StudentsSection from 'src/components/StudentsSection.vue';
@@ -41,7 +42,7 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
             </h3>
             <div class="row">
               <div class="col-xs-12">
-                <router-link class="more-details" :to="{ name: 'feedback' }">{{
+                <router-link class="more-details" :to="localizedPath('feedback', selectedLanguage)">{{
                   selectedLanguage === "Ru" ? "Подробнее" : "Падрабязна"
                 }}</router-link>
               </div>

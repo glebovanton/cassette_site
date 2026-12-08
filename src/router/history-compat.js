@@ -1,5 +1,7 @@
-// Static SPA entry points. Keep this list in sync with deploy-ftps.py.
-export const pagePaths = Object.freeze({ students: '/students/', feedback: '/feedback/', temp: '/temp/' });
+import { spaIds, pagePath } from '../site/pages.js';
+
+// Legacy hash links keep their original, Belarusian-default destinations.
+export const pagePaths = Object.freeze(Object.fromEntries(spaIds.filter((id) => id !== 'home').map((id) => [id, pagePath(id)])));
 
 // Only migrate known legacy Vue Router hashes at the root. Preserve query
 // parameters and anchors, never navigate to an arbitrary or external URL.

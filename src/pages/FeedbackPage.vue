@@ -5,6 +5,7 @@ import {
   computed,
 } from 'vue';
 import { useStore } from 'vuex';
+import { localizedPath, pageInfo } from 'src/site/pages.js';
 import { oferta } from 'src/statics/text.js';
 import { loadingPlaceholder } from 'src/statics/consts.js';
 
@@ -26,21 +27,20 @@ const feedbackData = ref([
 const feedbacks = computed(() => (store.getters['StoreCassette/requestData']?.requestData?.allFeedbacks || []));
 
 const selectedLanguage = computed(() => store.getters['StoreCassette/selectedLanguage']);
+const seo = computed(() => pageInfo('feedback', selectedLanguage.value === 'Ru' ? 'ru' : 'be'));
 
 </script>
 
 <template>
   <div class="feedback-page flex flex-center">
-    <router-link class="call-to-home" :to="{ name: 'main' }">
+    <router-link class="call-to-home" :to="localizedPath('home', selectedLanguage)">
       {{ selectedLanguage === "Ru" ? "На главную" : "На галоўную"
       }}<span class="add-sep"></span
     ></router-link>
     <div class="page-content">
       <div class="row">
         <div class="col-lg-12">
-          <h3 class="header3">
-            {{ selectedLanguage === "Ru" ? "Отзывы о нас" : "Водгукі" }}
-          </h3>
+          <h1 class="header3 seo-page-heading">{{ seo.h1 }}</h1>
           <p>
             {{
               selectedLanguage === "Ru"
@@ -105,6 +105,7 @@ const selectedLanguage = computed(() => store.getters['StoreCassette/selectedLan
 </template>
 
 <style lang="scss" scoped>
+.seo-page-heading { font-size: 25px; line-height: 1.4; letter-spacing: normal; text-transform: none; font-weight: 400; }
 .feedback-page {
   color: white;
   position: relative;

@@ -18,7 +18,9 @@ export default defineConfig(ctx => ({
     vueRouterMode: 'history',
     publicPath: '/',
     async afterBuild() {
-      if (ctx.mode.spa) await createRouteEntries(resolve(ctx.appPaths.appDir, 'dist/spa'));
+      if (ctx.mode.spa) await createRouteEntries(resolve(ctx.appPaths.appDir, 'dist/spa'), {
+        cmsPath: resolve(ctx.appPaths.appDir, 'src/generated/cms.json'),
+      });
     },
     vueOptionsAPI: true,
 

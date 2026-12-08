@@ -15,13 +15,13 @@ export default {
 <template>
   <ul class="toggle-language">
     <li
-      v-for="(language, index) in languages"
+      v-for="language in languages"
       :class="{ active: language.isSelected }"
-      :key="index"
+      :key="language.code"
     >
-      <button type="button" :aria-pressed="language.isSelected" @click="$emit('select-language', language.name)">
+      <router-link :to="language.to" :lang="language.code" :hreflang="language.code" :aria-current="language.isSelected ? 'page' : undefined">
         {{ language.label }}
-      </button>
+      </router-link>
     </li>
   </ul>
 </template>
@@ -38,8 +38,9 @@ export default {
   padding-left: 0;
   border: solid 1px $customWhite;
   box-shadow: 0 0 5px #ffffff4a;
-  color: grey;
+  color: #fff;
   z-index: 1000;
+  background: rgba(15, 15, 15, .55);
   backdrop-filter: blur(2px);
   li {
     display: flex;
@@ -47,7 +48,7 @@ export default {
     cursor: pointer;
     user-select: none;
     padding: 0;
-    button {
+    a {
       color: inherit;
       font: inherit;
       background: transparent;
@@ -55,20 +56,22 @@ export default {
       padding: 0;
       white-space: nowrap;
       width: 100%;
+      text-align: center;
+      display: block;
       cursor: pointer;
     }
     transition: all ease-in-out 0.5s;
     width: 30px;
-    color: #ffffff7d;
+    color: #fff;
     font-weight: bold;
     &:first-of-type {
       border-right: solid 1px $customWhite;
     }
     &.active {
-      background: $customWhite;
-      color: black;
+      background: #e3dcd4;
+      color: #161616;
       &:hover {
-        background: $customWhite;
+        background: #e3dcd4;
       }
     }
     &:hover {

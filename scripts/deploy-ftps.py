@@ -20,8 +20,14 @@ CMS_PRIVATE = {CMS_CONFIG, 'cassette-cms-cache.json', 'cassette-cms-refresh.lock
 CMS_COLLECTIONS = ('allServices', 'allStudents', 'allTeachers', 'allFeedbacks', 'allPrices')
 PUBLIC = '/public_html'
 HOST = 's2.open.by'
-# Explicit static entry points; do not overwrite live .htaccess.
-ROUTE_ENTRIES = ('students/index.html', 'feedback/index.html', 'temp/index.html')
+# The same manifest drives Vue routes, the static generator and FTPS.
+SITE = json.loads((Path(__file__).resolve().parents[1] / 'src/site/pages.json').read_text(encoding='utf-8'))
+ROUTE_ENTRIES = tuple(
+    '/'.join(filter(None, (locale['prefix'].strip('/'), page['slug'], 'index.html')))
+    for page in SITE['pages'].values() for locale in SITE['locales'].values()
+    if locale['prefix'] or page['slug']
+)
+SEO_FILES = ('robots.txt', 'sitemap.xml')
 
 
 def require(condition, message):
@@ -49,7 +55,7 @@ def inventory(root):
         if path.suffix.lower() == '.map':
             continue  # Never publish source maps in this workflow.
         files.append(rel)
-    require({'index.html', 'sendmail.php', 'cms.php', *ROUTE_ENTRIES}.issubset(files), 'Required build files missing')
+    require({'index.html', 'sendmail.php', 'cms.php', *ROUTE_ENTRIES, *SEO_FILES}.issubset(files), 'Required build files missing')
     return sorted(files, key=lambda x: (2 if x == 'index.html' else 1 if x in {'sendmail.php', 'cms.php'} else 0, x))
 
 
@@ -165,6 +171,18 @@ def check_public_route(relative, source):
     print(f'PUBLIC ROUTE CHECK: OK ({route})', flush=True)
 
 
+def check_public_seo(relative, source):
+    expected = source.read_bytes()
+    for host in ('cassette.by', 'www.cassette.by'):
+        url = f'https://{host}/{relative}'
+        urls = {f'https://{domain}/{relative}' for domain in ('cassette.by', 'www.cassette.by')}
+        request = Request(url, headers={'Accept-Encoding': 'identity', 'Cache-Control': 'no-cache'})
+        with urlopen(request, timeout=20) as response:
+            require(response.status == 200 and response.geturl() in urls, 'SEO file unavailable')
+            require(response.read(len(expected) + 1) == expected, 'SEO file does not match uploaded build')
+    print(f'PUBLIC SEO CHECK: OK (/{relative})', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('mode', choices=['validate', 'preflight', 'deploy'])
@@ -204,7 +222,7 @@ def main():
         check_cross_directory_rename(ftp)
         # Assets first, while old index and old handler are still live.
         for rel in files:
-            if rel in {'index.html', 'sendmail.php', 'cms.php', *ROUTE_ENTRIES}:
+            if rel in {'index.html', 'sendmail.php', 'cms.php', *ROUTE_ENTRIES, *SEO_FILES}:
                 continue
             stage = 'public assets and pages'
             ensure_parent(ftp, rel)
@@ -225,6 +243,11 @@ def main():
             replace(ftp, PUBLIC + '/' + rel, args.dist / rel, '644')
             stage = 'public SPA route check ' + rel
             check_public_route(rel, args.dist / rel)
+        # Publish sitemap and robots only after every public route is readable.
+        for rel in SEO_FILES:
+            stage = 'public SEO file ' + rel
+            replace(ftp, PUBLIC + '/' + rel, args.dist / rel, '644')
+            check_public_seo(rel, args.dist / rel)
         stage = 'private mail configuration'
         replace(ftp, '/' + CONFIG, args.config, '600')
         print('PRIVATE CONFIG 0600: OK', flush=True)

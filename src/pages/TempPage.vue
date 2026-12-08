@@ -1,20 +1,28 @@
 <script setup>
 import FlipCountdown from '../components/FlipCountdown.vue';
 import CustomFooter from '../components/CustomFooter.vue';
+import { computed } from 'vue';
+import { useRoute } from 'vue-router';
+import { pageInfo } from 'src/site/pages.js';
+import pianoMp4 from '../statics/piano/piano.mp4?url';
+import pianoWebm from '../statics/piano/piano.webm?url';
+import pianoOgv from '../statics/piano/piano.ogv?url';
+const route = useRoute();
+const seo = computed(() => pageInfo('temp', route.meta.locale || 'be'));
 </script>
 
 <template>
   <div class="flex flex-center">
     <video autoplay loop muted id="background" class="background">
-      <source src="statics/piano/piano.mp4" type="video/mp4"/>
-      <source src="statics/piano/piano.webm" type="video/webm"/>
-      <source src="statics/piano/piano.ogv" type="video/ogg"/>
+      <source :src="pianoMp4" type="video/mp4"/>
+      <source :src="pianoWebm" type="video/webm"/>
+      <source :src="pianoOgv" type="video/ogg"/>
     </video>
     <div class="bgimg">
       <div class="middle">
-        <h1>Страница находится в разработке</h1>
+        <h1>{{ seo.h1 }}</h1>
         <hr/>
-        <h6>Осталось:</h6>
+        <h6>{{ seo.locale === 'ru' ? 'Осталось:' : 'Засталося:' }}</h6>
         <FlipCountdown class="flip-countdown" deadline="2026-03-01 00:00:00"/>
       </div>
       <div class="bottomleft">

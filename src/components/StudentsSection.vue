@@ -3,6 +3,7 @@ import {
   computed,
 } from 'vue';
 import { useStore } from 'vuex';
+import { localizedPath } from 'src/site/pages.js';
 
 const store = useStore();
 
@@ -30,7 +31,7 @@ const students = computed(() => (
         <h3 class="header3">
           {{ selectedLanguage === "Ru" ? "Наши Ученики" : "Вучні" }}
         </h3>
-        <router-link class="more-details" :to="{ name: 'students' }">{{
+        <router-link class="more-details" :to="localizedPath('students', selectedLanguage)">{{
             selectedLanguage === "Ru" ? "Подробнее" : "Падрабязна"
           }}</router-link>
         <p>

@@ -66,15 +66,17 @@ class Tests(unittest.TestCase):
         (self.root / 'cms.php').write_text('<?php')
         for relative in d.ROUTE_ENTRIES:
             entry = self.root / relative
-            entry.parent.mkdir()
+            entry.parent.mkdir(parents=True, exist_ok=True)
             entry.write_text('route')
+        for relative in d.SEO_FILES:
+            (self.root / relative).write_text('seo')
 
     def test_inventory_order(self):
         (self.root / 'assets').mkdir()
         (self.root / 'assets/app.js').write_text('js')
         (self.root / 'assets/app.js.map').write_text('map')
         (self.root / '.htaccess').write_text('keep remote')
-        self.assertEqual(d.inventory(self.root), ['assets/app.js', *sorted(d.ROUTE_ENTRIES), 'cms.php', 'sendmail.php', 'index.html'])
+        self.assertEqual(d.inventory(self.root), [*sorted(['assets/app.js', *d.ROUTE_ENTRIES, *d.SEO_FILES]), 'cms.php', 'sendmail.php', 'index.html'])
 
     def test_inventory_rejects_private_and_unexpected_php(self):
         for name in ('cassette-mail-config.php', '.env', 'bad.php', 'cms.json', 'cassette-cms-config.json', 'cassette-cms-cache.json', 'cassette-cms-refresh.lock', 'cassette-cms-temp-123'):
@@ -100,7 +102,7 @@ class Tests(unittest.TestCase):
             response = MagicMock()
             response.__enter__.return_value = response
             response.status = 200
-            response.geturl.return_value = 'https://cassette.by/students/'
+            response.geturl.return_value = 'https://cassette.by/' + relative.removesuffix('index.html')
             response.headers.get_content_type.return_value = 'text/html'
             response.read.return_value = body
             with patch.object(d, 'urlopen', return_value=response):
@@ -109,6 +111,23 @@ class Tests(unittest.TestCase):
                 else:
                     with self.assertRaises(ValueError):
                         d.check_public_route(relative, self.root / relative)
+
+    def test_inventory_requires_seo(self):
+        (self.root / 'sitemap.xml').unlink()
+        with self.assertRaises(ValueError):
+            d.inventory(self.root)
+
+    def test_public_seo_rejects_wrong_body(self):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.status = 200
+        response.geturl.return_value = 'https://cassette.by/robots.txt'
+        response.read.return_value = b'seo'
+        with patch.object(d, 'urlopen', return_value=response):
+            d.check_public_seo('robots.txt', self.root / 'robots.txt')
+            response.read.return_value = b'<html>wrong</html>'
+            with self.assertRaises(ValueError):
+                d.check_public_seo('robots.txt', self.root / 'robots.txt')
 
     def test_inventory_rejects_symlink(self):
         (self.root / 'link').symlink_to(self.root / 'index.html')
@@ -158,6 +177,7 @@ class Tests(unittest.TestCase):
                     stack.enter_context(patch.object(d, 'replace', side_effect=replace))
                     stack.enter_context(patch.object(d, 'check_public_cms', side_effect=probe))
                     stack.enter_context(patch.object(d, 'check_public_route', side_effect=route_probe))
+                    stack.enter_context(patch.object(d, 'check_public_seo', side_effect=lambda rel, source: events.append(('seo ' + rel, None))))
                     result = d.main()
                 expected = [('/' + d.CMS_CONFIG, '600'), (d.PUBLIC + '/cms.php', '644'), ('health', None)]
                 if healthy:
@@ -166,6 +186,8 @@ class Tests(unittest.TestCase):
                         if not routes_healthy:
                             break
                 if healthy and routes_healthy:
+                    for relative in d.SEO_FILES:
+                        expected.extend([(d.PUBLIC + '/' + relative, '644'), ('seo ' + relative, None)])
                     expected.extend([('/' + d.CONFIG, '600'), (d.PUBLIC + '/sendmail.php', '644'),
                                      (d.PUBLIC + '/index.html', '644')])
                 self.assertEqual(result, 0 if healthy and routes_healthy else 1)

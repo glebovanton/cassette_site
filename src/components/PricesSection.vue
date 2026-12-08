@@ -27,6 +27,7 @@ const prices = computed(() => (
 
 <template>
   <section
+    id="cassette-prices"
     class="container-fluid align-center text-left animated sec-pad-top about-sec"
     :class="{ fadeInLeft: isInfoOpened }"
   >

@@ -1,5 +1,6 @@
 <script>
 import CassetteForm from './CassetteForm.vue';
+import { site } from 'src/site/pages.js';
 
 export default {
   name: 'PageRight',
@@ -18,14 +19,14 @@ export default {
   data() {
     return {
       cassetteMail: 'cassetteby@gmail.com',
-      cassettePhone: '+375 (29) 177-70-85',
+      cassettePhone: site.phoneLabel,
     };
   },
   computed: {
     cassetteAddress() {
       return this.selectedLanguage === 'Ru'
-        ? 'г.Минск, ул. Первомайская 14, кор 2. Каб 2-15'
-        : 'г.Мінск, вул. Першамайская 14, кор 2. Каб 2-15';
+        ? site.address.ru
+        : site.address.be;
     },
   },
   methods: {

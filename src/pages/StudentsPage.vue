@@ -1,6 +1,7 @@
 <script setup>
 import { computed } from 'vue';
 import { useStore } from 'vuex';
+import { localizedPath, pageInfo } from 'src/site/pages.js';
 import { loadingPlaceholder } from 'src/statics/consts.js';
 
 const store = useStore();
@@ -8,6 +9,7 @@ const store = useStore();
 const selectedLanguageIndex = computed(() => store.state.StoreCassette.selectedLanguageIndex);
 const requestData = computed(() => store.getters['StoreCassette/requestData']);
 const selectedLanguage = computed(() => store.getters['StoreCassette/selectedLanguage']);
+const seo = computed(() => pageInfo('students', selectedLanguage.value === 'Ru' ? 'ru' : 'be'));
 
 const students = computed(() => requestData.value?.requestData?.allStudents?.map((student) => ({
   name: student._allNameLocales[selectedLanguageIndex.value]?.value || '',
@@ -20,16 +22,14 @@ const students = computed(() => requestData.value?.requestData?.allStudents?.map
 
 <template>
   <div class="students-page flex flex-center">
-    <router-link class="call-to-home" :to="{ name: 'main' }">
+    <router-link class="call-to-home" :to="localizedPath('home', selectedLanguage)">
       {{ selectedLanguage === "Ru" ? "На главную" : "На галоўную"
       }}<span class="add-sep"></span
     ></router-link>
     <div class="page-content">
       <div class="row">
         <div class="col-lg-12">
-          <h3 class="header3">
-            {{ selectedLanguage === "Ru" ? "Наши Ученики" : "Вучні" }}
-          </h3>
+          <h1 class="header3 seo-page-heading">{{ seo.h1 }}</h1>
           <p>
             <template v-if="selectedLanguage === 'Ru'"
               >Давно мечтаешь научиться играть на музыкальном инструменте?
@@ -70,6 +70,7 @@ const students = computed(() => requestData.value?.requestData?.allStudents?.map
 </template>
 
 <style lang="scss" scoped>
+.seo-page-heading { font-size: 25px; line-height: 1.4; letter-spacing: normal; text-transform: none; font-weight: 400; }
 .students-page {
   color: white;
   position: relative;

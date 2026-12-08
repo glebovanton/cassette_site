@@ -1,8 +1,10 @@
 import cmsData from './generated/cms.json';
 import { HOMEPAGE_QUERY } from './statics/consts.js';
 import { createCmsClient } from './cms-client.js';
+import { localizeCmsImages, readCmsMediaMap } from './site/cms-media.js';
 
-export const initialCmsData = cmsData;
+const mediaMap = readCmsMediaMap();
+export const initialCmsData = localizeCmsImages(cmsData, mediaMap);
 const loadCms = createCmsClient(cmsData);
 
 export async function request({ query, variables, preview } = {}) {
@@ -14,5 +16,5 @@ export async function request({ query, variables, preview } = {}) {
     throw new Error('Unsupported CMS request');
   }
 
-  return loadCms();
+  return localizeCmsImages(await loadCms(), mediaMap);
 }
