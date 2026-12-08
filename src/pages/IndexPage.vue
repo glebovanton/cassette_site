@@ -119,7 +119,7 @@ watch(isOfertaOpened, (value) => {
         ref="splitlayout"
       >
         <div class="intro">
-          <div class="side side-left" :key="`side-left-${isInfoOpened}-${isContactsOpened}`">
+          <div class="side side-left">
             <div class="call-to-action about">
               <button type="button" class="panel-toggle" :aria-expanded="isInfoOpened" aria-controls="cassette-info" @click="toggleInfo">
                 <span
@@ -146,7 +146,7 @@ watch(isOfertaOpened, (value) => {
             </div>
             <div class="side-left-overlay"></div>
           </div>
-          <div class="side side-right" :key="`side-right-${isInfoOpened}-${isContactsOpened}`">
+          <div class="side side-right">
             <div class="call-to-action contact">
               <button type="button" class="panel-toggle" :aria-expanded="isContactsOpened" aria-controls="cassette-contacts" @click="toggleContacts">
                 <span
@@ -480,8 +480,20 @@ strong {
   top: 0;
   z-index: -2;
   height: 100%;
-  width: 100%;
-  background: rgba(0, 0, 0, 0.58) none repeat scroll 0 0;
+  // Both panels paint the same full-width hero and show only their own half.
+  // Unlike background-attachment: fixed, this stays aligned under transforms.
+  width: 200%;
+  pointer-events: none;
+  background: linear-gradient(rgba(0, 0, 0, 0.58), rgba(0, 0, 0, 0.58)),
+    var(--cassette-hero) center / cover no-repeat;
+}
+.side-left-overlay {
+  left: 0;
+  clip-path: inset(0 50% 0 0);
+}
+.side-right-overlay {
+  right: 0;
+  clip-path: inset(0 0 0 50%);
 }
 
 @-webkit-keyframes back_ken {
@@ -585,8 +597,7 @@ p.tagline,
 
 .side-left,
 .side-right {
-  background: transparent var(--cassette-hero) no-repeat fixed center;
-  background-size: cover !important;
+  background: #1e1e1e;
 }
 
 .social-icons {
@@ -1652,10 +1663,10 @@ p.tagline,
     text-align: left;
   }
 
-  .side-left,
-  .side-right {
-    background-attachment: scroll;
-    will-change: transform;
+  .side-left-overlay,
+  .side-right-overlay {
+    width: 100%;
+    clip-path: none;
   }
 
   .page {
