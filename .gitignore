@@ -53,3 +53,4 @@ cassette-mail-rate-limit.json
 .auth-header
 
 /.npmrc
+/src.zip

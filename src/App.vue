@@ -2,7 +2,7 @@
 import { ref, computed, onMounted, watch } from 'vue';
 import { useStore } from 'vuex';
 import LanguageButton from 'src/components/LanguageButton.vue';
-import { request } from 'src/datocms';
+import { initialCmsData, request } from 'src/datocms';
 import { HOMEPAGE_QUERY } from 'src/statics/consts.js';
 
 const languages = ref([
@@ -37,6 +37,9 @@ const requestData = computed({
   get: () => store.state.StoreCassette.requestData,
   set: (val) => store.commit('StoreCassette/updateRequestData', val),
 });
+
+// Render the build snapshot immediately; refresh it from the shared server cache.
+requestData.value = initialCmsData;
 
 onMounted(async () => {
   try {

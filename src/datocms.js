@@ -1,5 +1,9 @@
 import cmsData from './generated/cms.json';
 import { HOMEPAGE_QUERY } from './statics/consts.js';
+import { createCmsClient } from './cms-client.js';
+
+export const initialCmsData = cmsData;
+const loadCms = createCmsClient(cmsData);
 
 export async function request({ query, variables, preview } = {}) {
   if (
@@ -10,5 +14,5 @@ export async function request({ query, variables, preview } = {}) {
     throw new Error('Unsupported CMS request');
   }
 
-  return cmsData;
+  return loadCms();
 }

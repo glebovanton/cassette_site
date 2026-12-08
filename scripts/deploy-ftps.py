@@ -3,6 +3,7 @@
 import argparse
 import hashlib
 import io
+import json
 import os
 from pathlib import Path, PurePosixPath
 import re
@@ -11,8 +12,12 @@ import ssl
 import stat
 import sys
 from ftplib import FTP_TLS, error_perm, all_errors
+from urllib.request import Request, urlopen
 
 CONFIG = 'cassette-mail-config.php'
+CMS_CONFIG = 'cassette-cms-config.json'
+CMS_PRIVATE = {CMS_CONFIG, 'cassette-cms-cache.json', 'cassette-cms-refresh.lock'}
+CMS_COLLECTIONS = ('allServices', 'allStudents', 'allTeachers', 'allFeedbacks', 'allPrices')
 PUBLIC = '/public_html'
 HOST = 's2.open.by'
 
@@ -33,16 +38,17 @@ def inventory(root):
             continue  # Keep live Apache/Passenger configuration unchanged.
         require(not any(part.startswith('.') for part in PurePosixPath(rel).parts), 'Unexpected hidden build path')
         require(PurePosixPath(rel).parts[0] not in {'scripts', 'server', 'tests', 'src', 'node_modules'}, 'Unexpected source directory in build')
-        require(path.name.lower() not in {CONFIG, 'cassette-mail-rate-limit.json', 'cms.json', 'package.json', 'package-lock.json'}, 'Private or source file in build')
+        require(path.name.lower() not in ({CONFIG, 'cassette-mail-rate-limit.json', 'cms.json', 'package.json', 'package-lock.json'} | CMS_PRIVATE)
+                and not path.name.lower().startswith('cassette-cms-temp-'), 'Private or source file in build')
         if path.is_dir():
             continue
         require(path.is_file(), 'Nonregular file in build')
-        require(path.suffix.lower() not in {'.php', '.phtml', '.phar', '.php3', '.php4', '.php5', '.php7', '.php8', '.inc'} or rel == 'sendmail.php', 'Unexpected executable in build')
+        require(path.suffix.lower() not in {'.php', '.phtml', '.phar', '.php3', '.php4', '.php5', '.php7', '.php8', '.inc'} or rel in {'sendmail.php', 'cms.php'}, 'Unexpected executable in build')
         if path.suffix.lower() == '.map':
             continue  # Never publish source maps in this workflow.
         files.append(rel)
-    require({'index.html', 'sendmail.php'}.issubset(files), 'Required build files missing')
-    return sorted(files, key=lambda x: (2 if x == 'index.html' else 1 if x == 'sendmail.php' else 0, x))
+    require({'index.html', 'sendmail.php', 'cms.php'}.issubset(files), 'Required build files missing')
+    return sorted(files, key=lambda x: (2 if x == 'index.html' else 1 if x in {'sendmail.php', 'cms.php'} else 0, x))
 
 
 def remote_digest(ftp, path):
@@ -130,11 +136,26 @@ def check_cross_directory_rename(ftp):
     print('CROSS-DIRECTORY RENAME: OK', flush=True)
 
 
+def check_public_cms():
+    url = 'https://cassette.by/cms.php'
+    request = Request(url, headers={'Accept': 'application/json', 'Cache-Control': 'no-cache'})
+    with urlopen(request, timeout=15) as response:
+        require(response.status == 200 and response.geturl() == url, 'CMS endpoint unavailable')
+        require(response.headers.get('X-CMS-Cache') in {'hit', 'refresh', 'stale'}, 'CMS response missing cache status')
+        require(response.headers.get_content_type() == 'application/json', 'CMS response is not JSON')
+        raw = response.read(2 * 1024 * 1024 + 1)
+    require(len(raw) <= 2 * 1024 * 1024, 'CMS response too large')
+    data = json.loads(raw)
+    require(isinstance(data, dict) and all(isinstance(data.get(key), list) for key in CMS_COLLECTIONS), 'CMS response invalid')
+    print('PUBLIC CMS CHECK: OK', flush=True)
+
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('mode', choices=['validate', 'preflight', 'deploy'])
     parser.add_argument('--dist', type=Path, default=Path('dist/spa'))
     parser.add_argument('--config', type=Path)
+    parser.add_argument('--cms-config', type=Path)
     args = parser.parse_args()
     stage = 'build inventory'
     ftp = None
@@ -150,9 +171,11 @@ def main():
         password = os.environ.get('FTP_PASSWORD', '')
         require(bool(user and password), 'Missing FTP credentials')
         if args.mode == 'deploy':
-            require(args.config is not None and args.config.is_file() and not args.config.is_symlink(), 'Missing private config')
-            require(not args.config.resolve().is_relative_to(args.dist.resolve()), 'Private config inside build')
-            require(stat.S_IMODE(args.config.stat().st_mode) == 0o600, 'Local private config must have mode 0600')
+            for config in (args.config, args.cms_config):
+                require(config is not None and config.is_file() and not config.is_symlink(), 'Missing private config')
+                require(not config.resolve().is_relative_to(args.dist.resolve()), 'Private config inside build')
+                require(stat.S_IMODE(config.stat().st_mode) == 0o600, 'Local private config must have mode 0600')
+            require(args.config.resolve() != args.cms_config.resolve(), 'Private configurations must be separate')
         stage = 'FTPS connection and root checks'
         ftp = FTP_TLS(context=ssl.create_default_context(), timeout=60)
         ftp.connect(HOST, 21)
@@ -166,12 +189,19 @@ def main():
         check_cross_directory_rename(ftp)
         # Assets first, while old index and old handler are still live.
         for rel in files:
-            if rel in {'index.html', 'sendmail.php'}:
+            if rel in {'index.html', 'sendmail.php', 'cms.php'}:
                 continue
             stage = 'public assets and pages'
             ensure_parent(ftp, rel)
             replace(ftp, PUBLIC + '/' + rel, args.dist / rel, '644')
         print('PUBLIC ASSETS AND PAGES: OK', flush=True)
+        # Publish and check the new CMS endpoint BEFORE touching the live entry point.
+        stage = 'private CMS configuration'
+        replace(ftp, '/' + CMS_CONFIG, args.cms_config, '600')
+        stage = 'CMS endpoint'
+        replace(ftp, PUBLIC + '/cms.php', args.dist / 'cms.php', '644')
+        stage = 'public CMS check'
+        check_public_cms()
         stage = 'private mail configuration'
         replace(ftp, '/' + CONFIG, args.config, '600')
         print('PRIVATE CONFIG 0600: OK', flush=True)

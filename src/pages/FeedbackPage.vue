@@ -3,7 +3,6 @@ import {
   defineAsyncComponent,
   ref,
   computed,
-  onMounted,
 } from 'vue';
 import { useStore } from 'vuex';
 import { oferta } from 'src/statics/text.js';
@@ -13,7 +12,6 @@ const CassettePlayer = defineAsyncComponent(() => import('src/components/Cassett
 
 const store = useStore();
 
-const cachedRequestData = ref({});
 const feedbackData = ref([
   {
     name: 'Google',
@@ -25,16 +23,10 @@ const feedbackData = ref([
   },
 ]);
 
-const feedbacks = computed(() => (cachedRequestData.value?.requestData?.allFeedbacks || []));
+const feedbacks = computed(() => (store.getters['StoreCassette/requestData']?.requestData?.allFeedbacks || []));
 
 const selectedLanguage = computed(() => store.getters['StoreCassette/selectedLanguage']);
 
-onMounted(() => {
-  const requestData = store.getters['StoreCassette/requestData'];
-  if (requestData) {
-    cachedRequestData.value = requestData;
-  }
-});
 </script>
 
 <template>

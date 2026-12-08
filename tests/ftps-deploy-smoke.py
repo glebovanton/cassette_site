@@ -2,10 +2,13 @@
 """Offline tests: build inventory and simulated FTPS file replacement."""
 from ftplib import error_perm
 import importlib.util
+import os
 from pathlib import Path
 import tempfile
 import sys
 import unittest
+from unittest.mock import patch, MagicMock
+from contextlib import ExitStack
 
 sys.dont_write_bytecode = True
 
@@ -60,21 +63,27 @@ class Tests(unittest.TestCase):
         self.root = Path(self.temp.name)
         (self.root / 'index.html').write_text('index')
         (self.root / 'sendmail.php').write_text('<?php')
+        (self.root / 'cms.php').write_text('<?php')
 
     def test_inventory_order(self):
         (self.root / 'assets').mkdir()
         (self.root / 'assets/app.js').write_text('js')
         (self.root / 'assets/app.js.map').write_text('map')
         (self.root / '.htaccess').write_text('keep remote')
-        self.assertEqual(d.inventory(self.root), ['assets/app.js', 'sendmail.php', 'index.html'])
+        self.assertEqual(d.inventory(self.root), ['assets/app.js', 'cms.php', 'sendmail.php', 'index.html'])
 
     def test_inventory_rejects_private_and_unexpected_php(self):
-        for name in ('cassette-mail-config.php', '.env', 'bad.php', 'cms.json'):
+        for name in ('cassette-mail-config.php', '.env', 'bad.php', 'cms.json', 'cassette-cms-config.json', 'cassette-cms-cache.json', 'cassette-cms-refresh.lock', 'cassette-cms-temp-123'):
             p = self.root / name
             p.write_text('x')
             with self.assertRaises(ValueError):
                 d.inventory(self.root)
             p.unlink()
+
+    def test_inventory_requires_cms(self):
+        (self.root / 'cms.php').unlink()
+        with self.assertRaises(ValueError):
+            d.inventory(self.root)
 
     def test_inventory_rejects_symlink(self):
         (self.root / 'link').symlink_to(self.root / 'index.html')
@@ -93,6 +102,39 @@ class Tests(unittest.TestCase):
             with self.assertRaises((ValueError, error_perm)):
                 d.replace(ftp, '/cassette-mail-config.php', self.root / 'index.html', '600')
             self.assertEqual(ftp.files, {'/cassette-mail-config.php': (b'old', '600')})
+
+    def test_deploy_cms_before_index(self):
+        for healthy in (True, False):
+            with tempfile.TemporaryDirectory() as private:
+                cfg = Path(private) / 'mail.php'
+                cms = Path(private) / 'cms.json'
+                for path in (cfg, cms):
+                    path.write_text('fixture')
+                    path.chmod(0o600)
+                events = []
+                def replace(ftp, dest, source, mode):
+                    events.append((dest, mode))
+                def probe():
+                    events.append(('health', None))
+                    if not healthy:
+                        raise ValueError('CMS offline')
+                with ExitStack() as stack:
+                    stack.enter_context(patch.dict(os.environ, {'FTP_HOST': d.HOST, 'FTP_DIR': d.PUBLIC,
+                                                               'FTP_USERNAME': 'test', 'FTP_PASSWORD': 'test'}))
+                    stack.enter_context(patch.object(sys, 'argv', ['deploy-ftps.py', 'deploy', '--dist', str(self.root),
+                                                                   '--config', str(cfg), '--cms-config', str(cms)]))
+                    for name in ('check_remote', 'check_cross_directory_rename', 'ensure_parent'):
+                        stack.enter_context(patch.object(d, name))
+                    stack.enter_context(patch.object(d, 'FTP_TLS', return_value=MagicMock()))
+                    stack.enter_context(patch.object(d, 'replace', side_effect=replace))
+                    stack.enter_context(patch.object(d, 'check_public_cms', side_effect=probe))
+                    result = d.main()
+                expected = [('/' + d.CMS_CONFIG, '600'), (d.PUBLIC + '/cms.php', '644'), ('health', None)]
+                if healthy:
+                    expected.extend([('/' + d.CONFIG, '600'), (d.PUBLIC + '/sendmail.php', '644'),
+                                     (d.PUBLIC + '/index.html', '644')])
+                self.assertEqual(result, 0 if healthy else 1)
+                self.assertEqual(events, expected)
 
     def test_cross_directory_probe(self):
         ftp = FakeFTP()
