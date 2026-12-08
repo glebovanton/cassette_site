@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Cassette production deploy. No secrets on command line; no remote pruning."""
+"""Cassette production deploy. Only manifest-owned retired assets are pruned."""
 import argparse
 import hashlib
 import io
@@ -11,11 +11,22 @@ import secrets
 import ssl
 import stat
 import sys
+import tempfile
+import time
 from ftplib import FTP_TLS, error_perm, all_errors
+from urllib.error import HTTPError
 from urllib.request import Request, urlopen
 
 CONFIG = 'cassette-mail-config.php'
 CMS_CONFIG = 'cassette-cms-config.json'
+ASSET_STATE = 'cassette-asset-state.json'  # Private FTP root, not public_html.
+ASSET_GRACE_SECONDS = 7 * 24 * 60 * 60
+ASSET_STATE_MAX_BYTES = 4 * 1024 * 1024
+ASSET_PATTERN = re.compile(
+    r'assets/[A-Za-z0-9_][A-Za-z0-9_.-]*-[A-Za-z0-9_-]{8}'
+    r'\.(?:js|css|woff2?|ttf|otf|eot|svg|png|jpe?g|webp|avif|gif|ico|mp4|webm|ogv|mp3|ogg|wav)'
+)
+ENTRY_SUFFIXES = {'.html', '.htm', '.js', '.mjs', '.css', '.php', '.json', '.xml', '.svg', '.txt', '.webmanifest'}
 CMS_PRIVATE = {CMS_CONFIG, 'cassette-cms-cache.json', 'cassette-cms-refresh.lock'}
 CMS_COLLECTIONS = ('allServices', 'allStudents', 'allTeachers', 'allFeedbacks', 'allPrices')
 PUBLIC = '/public_html'
@@ -46,7 +57,7 @@ def inventory(root):
             continue  # Keep live Apache/Passenger configuration unchanged.
         require(not any(part.startswith('.') for part in PurePosixPath(rel).parts), 'Unexpected hidden build path')
         require(PurePosixPath(rel).parts[0] not in {'scripts', 'server', 'tests', 'src', 'node_modules'}, 'Unexpected source directory in build')
-        require(path.name.lower() not in ({CONFIG, 'cassette-mail-rate-limit.json', 'cms.json', 'package.json', 'package-lock.json'} | CMS_PRIVATE)
+        require(path.name.lower() not in ({CONFIG, ASSET_STATE, 'cassette-mail-rate-limit.json', 'cms.json', 'package.json', 'package-lock.json'} | CMS_PRIVATE)
                 and not path.name.lower().startswith('cassette-cms-temp-'), 'Private or source file in build')
         if path.is_dir():
             continue
@@ -126,6 +137,149 @@ def replace(ftp, destination, source, mode):
             print('WARNING: temporary file cleanup failed', file=sys.stderr)
 
 
+def managed_asset(path):
+    return isinstance(path, str) and ASSET_PATTERN.fullmatch(path) is not None
+
+
+def reference_entry(path):
+    """Non-hashed published text that may still reference an old build."""
+    if not isinstance(path, str) or '\\' in path or any(ord(c) < 32 or ord(c) == 127 for c in path):
+        return False
+    p = PurePosixPath(path)
+    return (not p.is_absolute() and p.as_posix() == path
+            and all(not part.startswith('.') for part in p.parts)
+            and p.suffix.lower() in ENTRY_SUFFIXES and not managed_asset(path))
+
+
+def validate_asset_state(state):
+    require(isinstance(state, dict) and set(state) == {'version', 'entries', 'assets'}
+            and type(state['version']) is int and state['version'] == 1, 'Invalid asset state version')
+    entries, assets = state['entries'], state['assets']
+    require(isinstance(entries, list) and all(reference_entry(p) for p in entries)
+            and len(entries) == len(set(entries)), 'Invalid asset state entries')
+    require(isinstance(assets, dict), 'Invalid asset state assets')
+    for path, record in assets.items():
+        require(managed_asset(path) and isinstance(record, dict)
+                and set(record) == {'sha256', 'retired_at'}, 'Invalid asset state path or record')
+        digest, retired = record['sha256'], record['retired_at']
+        require(isinstance(digest, str) and re.fullmatch(r'[0-9a-f]{64}', digest) is not None,
+                'Invalid asset state checksum')
+        require(retired is None or (type(retired) is int and retired >= 0), 'Invalid asset retirement date')
+
+
+def load_asset_state(ftp):
+    ftp.cwd('/')
+    names = {PurePosixPath(x.rstrip('/')).name for x in ftp.nlst()}
+    if ASSET_STATE not in names:
+        return {'version': 1, 'entries': [], 'assets': {}}
+    path = '/' + ASSET_STATE
+    check_private_mode(ftp, path)
+    raw = bytearray()
+
+    def collect(chunk):
+        require(len(raw) + len(chunk) <= ASSET_STATE_MAX_BYTES, 'Asset state too large')
+        raw.extend(chunk)
+
+    ftp.retrbinary('RETR ' + path, collect)
+    state = json.loads(raw)
+    validate_asset_state(state)
+    return state
+
+
+def save_asset_state(ftp, state):
+    validate_asset_state(state)
+    with tempfile.TemporaryDirectory(prefix='cassette-asset-state-') as directory:
+        source = Path(directory) / ASSET_STATE
+        source.write_text(json.dumps(state, sort_keys=True, separators=(',', ':')) + '\n', encoding='utf-8')
+        require(source.stat().st_size <= ASSET_STATE_MAX_BYTES, 'Asset state too large')
+        source.chmod(0o600)
+        replace(ftp, '/' + ASSET_STATE, source, '600')
+
+
+def begin_asset_deploy(ftp, root, files):
+    """Persist the union BEFORE publishing anything, including failed deploys."""
+    state = load_asset_state(ftp)
+    current = {path for path in files if managed_asset(path)}
+    entries = {path for path in files if reference_entry(path)}
+    # Empty/unexpected builds must not retire every previous asset.
+    require(bool(current) and 'index.html' in entries, 'Missing hashed build assets or entry')
+    for path in current:
+        with (root / path).open('rb') as stream:
+            digest = hashlib.file_digest(stream, 'sha256').hexdigest()
+        state['assets'][path] = {'sha256': digest, 'retired_at': None}
+    state['entries'] = sorted(set(state['entries']) | entries)
+    save_asset_state(ftp, state)
+    print(f'ASSET STATE: OK ({len(current)} current, {len(state["assets"])} tracked)', flush=True)
+    return state, current, entries
+
+
+def retained_entry(ftp, entries):
+    """A removed source page remains live under this non-mirroring deploy."""
+    for relative in entries:
+        # Walk parent directories by listing, so removed directories are also
+        # handled. Ambiguous FTP errors never count as proof of absence.
+        ftp.cwd(PUBLIC)
+        parts = PurePosixPath(relative).parts
+        for i, part in enumerate(parts):
+            names = {PurePosixPath(x.rstrip('/')).name for x in ftp.nlst()}
+            if part not in names:
+                break
+            if i == len(parts) - 1:
+                return relative
+            ftp.cwd(part)
+    return None
+
+
+def finish_asset_deploy(ftp, state, current, entries, cleanup_enabled):
+    """Retire only after HTTP checks; remove only known bytes past the grace period."""
+    old_entry = retained_entry(ftp, sorted(set(state['entries']) - entries))
+    if old_entry:
+        print(f'WARNING: ASSET CLEANUP PAUSED (old entry remains on hosting): {old_entry}', file=sys.stderr)
+        return
+    ftp.cwd('/')
+    state['entries'] = sorted(entries)
+    now = int(time.time())
+    for path, record in state['assets'].items():
+        if path not in current and record['retired_at'] is None:
+            record['retired_at'] = now
+    # Persist retirement times even when deletion is disabled.
+    save_asset_state(ftp, state)
+    expired = [path for path, record in sorted(state['assets'].items())
+               if path not in current and record['retired_at'] is not None
+               and record['retired_at'] <= now - ASSET_GRACE_SECONDS]
+    if not cleanup_enabled or not expired:
+        print(f'ASSET CLEANUP: {"disabled" if not cleanup_enabled else "OK"} '
+              f'({len(expired)} expired, 0 removed)', flush=True)
+        return
+
+    ftp.cwd(PUBLIC + '/assets')
+    remote = {PurePosixPath(x.rstrip('/')).name for x in ftp.nlst()}
+    ftp.cwd('/')
+    removed = forgotten = 0
+    for path in expired:
+        if PurePosixPath(path).name not in remote:
+            # A previous cleanup or manual removal may already have removed it.
+            del state['assets'][path]
+            forgotten += 1
+            continue
+        full = PUBLIC + '/' + path
+        rows = []
+        ftp.dir(full, rows.append)
+        rows = [row for row in rows if row and not row.startswith('total ')]
+        if (len(rows) != 1 or not rows[0].startswith('-')
+                or remote_digest(ftp, full).hex() != state['assets'][path]['sha256']):
+            print(f'WARNING: ASSET CLEANUP SKIP (not a matching regular file): {path}', file=sys.stderr)
+            continue
+        ftp.delete(full)
+        del state['assets'][path]
+        removed += 1
+        print(f'ASSET REMOVED: {path}', flush=True)
+    if removed or forgotten:
+        save_asset_state(ftp, state)
+    print(f'ASSET CLEANUP: OK ({removed} removed, {forgotten} already absent, '
+          f'{len(expired) - removed - forgotten} protected)', flush=True)
+
+
 def check_cross_directory_rename(ftp):
     """Non-sensitive probe; deploy mode only. No existing files are touched."""
     name = 'cassette-deploy-probe-' + secrets.token_hex(16) + '.tmp'
@@ -183,6 +337,17 @@ def check_public_seo(relative, source):
     print(f'PUBLIC SEO CHECK: OK (/{relative})', flush=True)
 
 
+def check_public_mail():
+    url = 'https://cassette.by/sendmail.php'
+    request = Request(url, headers={'Cache-Control': 'no-cache'})
+    try:
+        with urlopen(request, timeout=20):
+            raise ValueError('Mail endpoint accepted GET')
+    except HTTPError as exc:
+        with exc:
+            require(exc.code == 405 and exc.geturl() == url, 'Mail endpoint did not reject GET')
+    print('PUBLIC MAIL GET CHECK: OK (405)', flush=True)
+
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument('mode', choices=['validate', 'preflight', 'deploy'])
@@ -204,6 +369,8 @@ def main():
         password = os.environ.get('FTP_PASSWORD', '')
         require(bool(user and password), 'Missing FTP credentials')
         if args.mode == 'deploy':
+            cleanup = os.environ.get('FTP_ASSET_CLEANUP', 'true')
+            require(cleanup in {'true', 'false'}, 'Invalid FTP_ASSET_CLEANUP')
             for config in (args.config, args.cms_config):
                 require(config is not None and config.is_file() and not config.is_symlink(), 'Missing private config')
                 require(not config.resolve().is_relative_to(args.dist.resolve()), 'Private config inside build')
@@ -220,6 +387,8 @@ def main():
             return 0
         stage = 'cross-directory rename probe'
         check_cross_directory_rename(ftp)
+        stage = 'private asset state'
+        asset_state, current_assets, current_entries = begin_asset_deploy(ftp, args.dist, files)
         # Assets first, while old index and old handler are still live.
         for rel in files:
             if rel in {'index.html', 'sendmail.php', 'cms.php', *ROUTE_ENTRIES, *SEO_FILES}:
@@ -256,7 +425,18 @@ def main():
             stage = rel
             replace(ftp, PUBLIC + '/' + rel, args.dist / rel, '644')
             print(f'{rel}: OK', flush=True)
-        print('DEPLOY: OK (old files preserved)', flush=True)
+        stage = 'public home check'
+        check_public_route('index.html', args.dist / 'index.html')
+        stage = 'public mail GET check'
+        check_public_mail()
+        print('PUBLIC HTTP CHECK: OK', flush=True)
+        print('DEPLOY: OK', flush=True)
+        # Cleanup failure must not invalidate an already healthy production site.
+        # The pre-publish union and retirement state remain conservative on failure.
+        try:
+            finish_asset_deploy(ftp, asset_state, current_assets, current_entries, cleanup == 'true')
+        except Exception as exc:
+            print(f'WARNING: ASSET CLEANUP INCOMPLETE ({type(exc).__name__})', file=sys.stderr)
         return 0
     except Exception as exc:
         # Server replies and environment values are deliberately not logged.

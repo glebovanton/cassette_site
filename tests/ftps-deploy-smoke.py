@@ -2,13 +2,15 @@
 """Offline tests: build inventory and simulated FTPS file replacement."""
 from ftplib import error_perm
 import importlib.util
+import json
 import os
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 import tempfile
 import sys
 import unittest
 from unittest.mock import patch, MagicMock
 from contextlib import ExitStack
+from urllib.error import HTTPError
 
 sys.dont_write_bytecode = True
 
@@ -23,6 +25,18 @@ class FakeFTP:
         self.corrupt = False
         self.fail_chmod = False
         self.fail_rename = False
+        self.directory = '/'
+        self.deleted = []
+        self.fail_delete = False
+
+    def cwd(self, path):
+        if not path.startswith('/'):
+            path = self.directory.rstrip('/') + '/' + path
+        self.directory = str(PurePosixPath(path))
+
+    def nlst(self):
+        prefix = self.directory.rstrip('/') + '/'
+        return sorted({p[len(prefix):].split('/')[0] for p in self.files if p.startswith(prefix)})
 
     def storbinary(self, command, stream, callback=None):
         path = command.split(' ', 1)[1]
@@ -40,7 +54,7 @@ class FakeFTP:
 
     def dir(self, path, callback):
         mode = self.files[path][1]
-        callback(('-rw-------' if mode == '600' else '-rw-r--r--') + ' 1 u g 0 Dec 8 00:00 ' + path)
+        callback(('lrwxrwxrwx' if mode == 'link' else '-rw-------' if mode == '600' else '-rw-r--r--') + ' 1 u g 0 Dec 8 00:00 ' + path)
 
     def retrbinary(self, command, callback):
         callback(self.files[command.split(' ', 1)[1]][0])
@@ -53,7 +67,10 @@ class FakeFTP:
     def delete(self, path):
         if path not in self.files:
             raise error_perm('550 absent')
+        if self.fail_delete and path.startswith(d.PUBLIC + '/assets/'):
+            raise error_perm('550 denied')
         del self.files[path]
+        self.deleted.append(path)
 
 
 class Tests(unittest.TestCase):
@@ -79,7 +96,7 @@ class Tests(unittest.TestCase):
         self.assertEqual(d.inventory(self.root), [*sorted(['assets/app.js', *d.ROUTE_ENTRIES, *d.SEO_FILES]), 'cms.php', 'sendmail.php', 'index.html'])
 
     def test_inventory_rejects_private_and_unexpected_php(self):
-        for name in ('cassette-mail-config.php', '.env', 'bad.php', 'cms.json', 'cassette-cms-config.json', 'cassette-cms-cache.json', 'cassette-cms-refresh.lock', 'cassette-cms-temp-123'):
+        for name in ('cassette-mail-config.php', '.env', 'bad.php', 'cms.json', 'cassette-cms-config.json', 'cassette-cms-cache.json', 'cassette-cms-refresh.lock', 'cassette-cms-temp-123', d.ASSET_STATE):
             p = self.root / name
             p.write_text('x')
             with self.assertRaises(ValueError):
@@ -147,56 +164,281 @@ class Tests(unittest.TestCase):
                 d.replace(ftp, '/cassette-mail-config.php', self.root / 'index.html', '600')
             self.assertEqual(ftp.files, {'/cassette-mail-config.php': (b'old', '600')})
 
+    def test_validate_and_preflight_never_write_asset_state(self):
+        with ExitStack() as stack:
+            stack.enter_context(patch.dict(os.environ, {'FTP_HOST': d.HOST, 'FTP_DIR': d.PUBLIC,
+                                                       'FTP_USERNAME': 'test', 'FTP_PASSWORD': 'test'}))
+            ftp = stack.enter_context(patch.object(d, 'FTP_TLS', return_value=MagicMock()))
+            stack.enter_context(patch.object(d, 'check_remote'))
+            begin = stack.enter_context(patch.object(d, 'begin_asset_deploy'))
+            finish = stack.enter_context(patch.object(d, 'finish_asset_deploy'))
+            replace = stack.enter_context(patch.object(d, 'replace'))
+            for mode in ('validate', 'preflight'):
+                with patch.object(sys, 'argv', ['deploy-ftps.py', mode, '--dist', str(self.root)]):
+                    self.assertEqual(d.main(), 0)
+            ftp.assert_called_once()
+            begin.assert_not_called()
+            finish.assert_not_called()
+            replace.assert_not_called()
+
+    def test_public_mail_get(self):
+        url = 'https://cassette.by/sendmail.php'
+        with patch.object(d, 'urlopen', side_effect=HTTPError(url, 405, 'Method not allowed', {}, None)):
+            d.check_public_mail()
+        for status in (403, 404, 500):
+            with patch.object(d, 'urlopen', side_effect=HTTPError(url, status, 'Unexpected', {}, None)):
+                with self.assertRaises(ValueError):
+                    d.check_public_mail()
+        with patch.object(d, 'urlopen', return_value=MagicMock()):
+            with self.assertRaises(ValueError):
+                d.check_public_mail()
+
     def test_deploy_cms_before_index(self):
-        for healthy, routes_healthy in ((True, True), (False, True), (True, False)):
-            with tempfile.TemporaryDirectory() as private:
+        scenarios = ('success', 'cms', 'route', 'home', 'mail', 'cleanup', 'state')
+        for failure in scenarios:
+            with self.subTest(failure=failure), tempfile.TemporaryDirectory() as private:
                 cfg = Path(private) / 'mail.php'
                 cms = Path(private) / 'cms.json'
                 for path in (cfg, cms):
                     path.write_text('fixture')
                     path.chmod(0o600)
                 events = []
+
                 def replace(ftp, dest, source, mode):
                     events.append((dest, mode))
+
+                def begin(*args):
+                    events.append(('state', None))
+                    if failure == 'state':
+                        raise ValueError('State unavailable')
+                    return {}, set(), set()
+
                 def probe():
                     events.append(('health', None))
-                    if not healthy:
+                    if failure == 'cms':
                         raise ValueError('CMS offline')
+
                 def route_probe(relative, source):
                     events.append(('route ' + relative, None))
-                    if not routes_healthy:
+                    if failure == ('home' if relative == 'index.html' else 'route'):
                         raise ValueError('Direct route unavailable')
+
+                def mail_probe():
+                    events.append(('mail', None))
+                    if failure == 'mail':
+                        raise ValueError('Mail GET not blocked')
+
+                def finish(*args):
+                    events.append(('cleanup', None))
+                    if failure == 'cleanup':
+                        raise error_perm('550 denied')
+
                 with ExitStack() as stack:
                     stack.enter_context(patch.dict(os.environ, {'FTP_HOST': d.HOST, 'FTP_DIR': d.PUBLIC,
-                                                               'FTP_USERNAME': 'test', 'FTP_PASSWORD': 'test'}))
+                                                               'FTP_USERNAME': 'test', 'FTP_PASSWORD': 'test',
+                                                               'FTP_ASSET_CLEANUP': 'true'}))
                     stack.enter_context(patch.object(sys, 'argv', ['deploy-ftps.py', 'deploy', '--dist', str(self.root),
                                                                    '--config', str(cfg), '--cms-config', str(cms)]))
                     for name in ('check_remote', 'check_cross_directory_rename', 'ensure_parent'):
                         stack.enter_context(patch.object(d, name))
                     stack.enter_context(patch.object(d, 'FTP_TLS', return_value=MagicMock()))
                     stack.enter_context(patch.object(d, 'replace', side_effect=replace))
+                    stack.enter_context(patch.object(d, 'begin_asset_deploy', side_effect=begin))
+                    stack.enter_context(patch.object(d, 'finish_asset_deploy', side_effect=finish))
                     stack.enter_context(patch.object(d, 'check_public_cms', side_effect=probe))
                     stack.enter_context(patch.object(d, 'check_public_route', side_effect=route_probe))
                     stack.enter_context(patch.object(d, 'check_public_seo', side_effect=lambda rel, source: events.append(('seo ' + rel, None))))
+                    stack.enter_context(patch.object(d, 'check_public_mail', side_effect=mail_probe))
                     result = d.main()
-                expected = [('/' + d.CMS_CONFIG, '600'), (d.PUBLIC + '/cms.php', '644'), ('health', None)]
-                if healthy:
+                expected = [('state', None)]
+                if failure != 'state':
+                    expected.extend([('/' + d.CMS_CONFIG, '600'), (d.PUBLIC + '/cms.php', '644'), ('health', None)])
+                if failure not in ('state', 'cms'):
                     for relative in d.ROUTE_ENTRIES:
                         expected.extend([(d.PUBLIC + '/' + relative, '644'), ('route ' + relative, None)])
-                        if not routes_healthy:
+                        if failure == 'route':
                             break
-                if healthy and routes_healthy:
+                if failure not in ('state', 'cms', 'route'):
                     for relative in d.SEO_FILES:
                         expected.extend([(d.PUBLIC + '/' + relative, '644'), ('seo ' + relative, None)])
                     expected.extend([('/' + d.CONFIG, '600'), (d.PUBLIC + '/sendmail.php', '644'),
-                                     (d.PUBLIC + '/index.html', '644')])
-                self.assertEqual(result, 0 if healthy and routes_healthy else 1)
+                                     (d.PUBLIC + '/index.html', '644'), ('route index.html', None)])
+                    if failure != 'home':
+                        expected.append(('mail', None))
+                        if failure != 'mail':
+                            expected.append(('cleanup', None))
+                self.assertEqual(result, 0 if failure in ('success', 'cleanup') else 1)
                 self.assertEqual(events, expected)
 
     def test_cross_directory_probe(self):
         ftp = FakeFTP()
         d.check_cross_directory_rename(ftp)
         self.assertEqual(ftp.files, {'/cassette-mail-config.php': (b'old', '600')})
+
+
+class AssetCleanupTests(unittest.TestCase):
+    A = 'assets/index-AAAAAAAA.js'
+    B = 'assets/index-BBBBBBBB.js'
+    C = 'assets/FeedbackPage-CCCCCCCC.css'
+    FONT = 'assets/font-DDDDDDDD.woff2'
+    UNKNOWN = 'assets/manual-ZZZZZZZZ.js'
+    DAY = 24 * 60 * 60
+    START = 1_800_000_000
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        (self.root / 'assets').mkdir()
+        self.ftp = FakeFTP()
+        self.state_path = '/' + d.ASSET_STATE
+
+    def remote(self, path):
+        return d.PUBLIC + '/' + path
+
+    def begin(self, assets, entries=('index.html',)):
+        for path in assets:
+            (self.root / path).write_bytes(path.encode())
+        return d.begin_asset_deploy(self.ftp, self.root, list(assets) + list(entries))
+
+    def publish(self, assets, entries=('index.html',), *, now=None, success=True, enabled=True):
+        state, current, roots = self.begin(assets, entries)
+        for path in assets:
+            self.ftp.files[self.remote(path)] = (path.encode(), '644')
+        for path in entries:
+            self.ftp.files[self.remote(path)] = (b'entry', '644')
+        if success:
+            with patch.object(d.time, 'time', return_value=self.START if now is None else now):
+                d.finish_asset_deploy(self.ftp, state, current, roots, enabled)
+        return d.load_asset_state(self.ftp)
+
+    def test_scope_and_first_deploy_never_adopts_legacy(self):
+        for path in (self.UNKNOWN, 'assets/app.js', 'media/cms/image-12345678.webp',
+                     'js/cassette-analytics.js', 'cms.php', '.htaccess'):
+            self.ftp.files[self.remote(path)] = (b'legacy', '644')
+            self.assertEqual(d.managed_asset(path), path == self.UNKNOWN)
+        for path in ('assets/../index-AAAAAAAA.js', '/assets/index-AAAAAAAA.js',
+                     'assets/x/y-AAAAAAAA.js', 'assets/index-AAAAAAAA.js.map', 'assets/index-AAAAAAAA.php'):
+            self.assertFalse(d.managed_asset(path))
+        self.assertTrue(d.managed_asset('assets/runtime-core.esm-bundler-C44GrpHW.js'))
+        self.assertTrue(d.managed_asset('assets/axios-C4IGSKkc.js'))
+        self.assertTrue(d.managed_asset('assets/font-D-x-0Q06.woff2'))
+        state = self.publish([self.A, self.FONT])
+        self.assertEqual(set(state['assets']), {self.A, self.FONT})
+        self.assertEqual(self.ftp.files[self.state_path][1], '600')
+        state = self.publish([self.B], now=self.START + self.DAY)
+        self.assertEqual(state['assets'][self.A]['retired_at'], self.START + self.DAY)
+        self.publish([self.B], now=self.START + 9 * self.DAY)
+        self.assertNotIn(self.remote(self.A), self.ftp.files)
+        self.assertNotIn(self.remote(self.FONT), self.ftp.files)
+        for path in (self.UNKNOWN, 'assets/app.js', 'media/cms/image-12345678.webp',
+                     'js/cassette-analytics.js', 'cms.php', '.htaccess', self.B):
+            self.assertIn(self.remote(path), self.ftp.files)
+
+    def test_grace_starts_at_retirement_not_upload(self):
+        self.publish([self.A])
+        retirement = self.START + 30 * self.DAY
+        state = self.publish([self.B], now=retirement)
+        self.assertEqual(state['assets'][self.A]['retired_at'], retirement)
+        self.publish([self.B], now=retirement + d.ASSET_GRACE_SECONDS - 1)
+        self.assertIn(self.remote(self.A), self.ftp.files)
+        state = self.publish([self.B], now=retirement + d.ASSET_GRACE_SECONDS)
+        self.assertNotIn(self.remote(self.A), self.ftp.files)
+        self.assertNotIn(self.A, state['assets'])
+        self.assertIsNone(state['assets'][self.B]['retired_at'])
+
+    def test_failed_publish_preserves_previous_and_new_build(self):
+        self.publish([self.A])
+        state = self.publish([self.B], now=self.START + self.DAY, success=False)
+        self.assertIsNone(state['assets'][self.A]['retired_at'])
+        self.assertIsNone(state['assets'][self.B]['retired_at'])
+        state = self.publish([self.C], now=self.START + 30 * self.DAY)
+        self.assertEqual(state['assets'][self.A]['retired_at'], self.START + 30 * self.DAY)
+        self.assertEqual(state['assets'][self.B]['retired_at'], self.START + 30 * self.DAY)
+        self.assertIn(self.remote(self.A), self.ftp.files)
+        self.assertIn(self.remote(self.B), self.ftp.files)
+
+    def test_rollback_reactivates_even_expired_asset(self):
+        self.publish([self.A])
+        self.publish([self.B], now=self.START + self.DAY)
+        state = self.publish([self.A], now=self.START + 30 * self.DAY)
+        self.assertIsNone(state['assets'][self.A]['retired_at'])
+        self.assertIn(self.remote(self.A), self.ftp.files)
+        state = self.publish([self.C], now=self.START + 31 * self.DAY)
+        self.assertEqual(state['assets'][self.A]['retired_at'], self.START + 31 * self.DAY)
+        self.assertIn(self.remote(self.A), self.ftp.files)
+
+    def test_retained_entry_pauses_cleanup_until_removed(self):
+        old = 'retired/index.html'
+        self.publish([self.A], ('index.html', old))
+        state = self.publish([self.B], now=self.START + 10 * self.DAY)
+        self.assertIsNone(state['assets'][self.A]['retired_at'])
+        self.assertIn(old, state['entries'])
+        del self.ftp.files[self.remote(old)]
+        state = self.publish([self.B], now=self.START + 20 * self.DAY)
+        self.assertEqual(state['assets'][self.A]['retired_at'], self.START + 20 * self.DAY)
+        self.assertNotIn(old, state['entries'])
+        self.assertIn(self.remote(self.A), self.ftp.files)
+
+    def test_checksum_and_regular_file_guard(self):
+        self.publish([self.A, self.C])
+        self.publish([self.B], now=self.START + self.DAY)
+        self.ftp.files[self.remote(self.A)] = (b'manual modification', '644')
+        self.ftp.files[self.remote(self.C)] = (self.C.encode(), 'link')
+        state = self.publish([self.B], now=self.START + 10 * self.DAY)
+        self.assertIn(self.A, state['assets'])
+        self.assertIn(self.C, state['assets'])
+        self.assertIn(self.remote(self.A), self.ftp.files)
+        self.assertIn(self.remote(self.C), self.ftp.files)
+
+    def test_disabled_then_enabled_and_already_absent(self):
+        self.publish([self.A, self.C])
+        self.publish([self.B], now=self.START + self.DAY, enabled=False)
+        state = self.publish([self.B], now=self.START + 10 * self.DAY, enabled=False)
+        self.assertEqual(state['assets'][self.A]['retired_at'], self.START + self.DAY)
+        self.assertIn(self.remote(self.A), self.ftp.files)
+        del self.ftp.files[self.remote(self.C)]
+        state = self.publish([self.B], now=self.START + 11 * self.DAY)
+        self.assertNotIn(self.A, state['assets'])
+        self.assertNotIn(self.C, state['assets'])
+
+    def test_invalid_or_unreadable_state_aborts_before_upload(self):
+        invalid = {'version': 1, 'entries': ['index.html'], 'assets': {
+            '../cms.php': {'sha256': '0' * 64, 'retired_at': 0}}}
+        for raw, mode in ((b'not json', '600'), (json.dumps(invalid).encode(), '600'),
+                          (b'{}', '644')):
+            self.ftp.files[self.state_path] = (raw, mode)
+            before = self.ftp.files.copy()
+            with self.assertRaises(ValueError):
+                self.begin([self.A])
+            self.assertEqual(self.ftp.files, before)
+
+    def test_atomic_state_write_failure_preserves_previous_state(self):
+        self.publish([self.A])
+        before = self.ftp.files.copy()
+        self.ftp.corrupt = True
+        with self.assertRaises(ValueError):
+            self.begin([self.B])
+        self.assertEqual(self.ftp.files, before)
+
+    def test_empty_managed_build_does_not_change_state(self):
+        self.publish([self.A])
+        before = self.ftp.files.copy()
+        with self.assertRaises(ValueError):
+            d.begin_asset_deploy(self.ftp, self.root, ['index.html', 'assets/app.js'])
+        self.assertEqual(self.ftp.files, before)
+
+    def test_delete_error_keeps_record_for_next_deploy(self):
+        self.publish([self.A])
+        self.publish([self.B], now=self.START + self.DAY)
+        self.ftp.fail_delete = True
+        with self.assertRaises(error_perm):
+            self.publish([self.B], now=self.START + 10 * self.DAY)
+        self.assertIn(self.A, d.load_asset_state(self.ftp)['assets'])
+        self.assertIn(self.remote(self.A), self.ftp.files)
+        self.ftp.fail_delete = False
+        self.publish([self.B], now=self.START + 11 * self.DAY)
+        self.assertNotIn(self.remote(self.A), self.ftp.files)
 
 
 if __name__ == '__main__':

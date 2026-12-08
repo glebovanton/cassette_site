@@ -117,6 +117,7 @@ jobs:
           DATOCMS_API_TOKEN: ${{ secrets.DATOCMS_API_TOKEN || secrets.VUE_APP_CMS_DATOCMS_API_TOKEN }}
           FTP_HOST: ${{ vars.FTP_HOST }}
           FTP_DIR: ${{ vars.FTP_DIR }}
+          FTP_ASSET_CLEANUP: ${{ vars.FTP_ASSET_CLEANUP || 'true' }}
           FTP_USERNAME: ${{ secrets.FTP_USERNAME }}
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
@@ -129,10 +130,3 @@ jobs:
           php -l "$private_dir/cassette-mail-config.php"
           node scripts/generate-cms-config.mjs "$private_dir/cassette-cms-config.json"
           python3 scripts/deploy-ftps.py deploy --config "$private_dir/cassette-mail-config.php" --cms-config "$private_dir/cassette-cms-config.json"
-      - name: Check public site after deploy
-        if: success() && github.ref == 'refs/heads/main' && (github.event_name == 'push' || (github.event_name == 'workflow_dispatch' && inputs.mode == 'deploy'))
-        run: |
-          curl --fail --silent --show-error --max-time 30 --output /dev/null https://cassette.by/
-          status="$(curl --silent --show-error --max-time 30 --output /dev/null --write-out '%{http_code}' https://cassette.by/sendmail.php)"
-          test "$status" = 405
-          echo 'PUBLIC HTTP CHECK: OK'
