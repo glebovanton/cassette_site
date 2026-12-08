@@ -47,7 +47,7 @@ for (const url of [hostile, 'https://www.datocms-assets.com/other/image.jpg', `$
 const dir = await mkdtemp(join(tmpdir(), 'cassette-routes-'));
 try {
   await mkdir(join(dir, 'assets'));
-  const entry = '<!doctype html><html lang=be translate=no><head><title>Old title</title><meta name=description content="Old"><link rel=preload data-cassette-hero-preload href=/media/hero.webp><link href=/icons/favicon.ico rel=icon><script type=module src="/assets/index.js"></script></head><body><div id=q-app></div></body></html>';
+  const entry = '<!doctype html><html data-cassette-spa lang=be translate=no><head><title>Old title</title><meta name=description content="Old"><link rel=preload data-cassette-hero-preload href=/media/hero.webp><link href=/icons/favicon.ico rel=icon><link rel="stylesheet" href="/css/cassette-banner.css"><script defer src="/js/cassette-analytics.js"></script><script type=module src="/assets/index.js"></script></head><body><div id="cassette-banners" class="cassette-banner-stack"></div><div id=q-app></div></body></html>';
   await writeFile(join(dir, 'index.html'), entry);
   const requested = [];
   const mapping = await prepareCmsMedia(dir, cms, async (url, opts) => {
@@ -80,7 +80,11 @@ try {
   assert.equal(await readFile(join(dir, 'robots.txt'), 'utf8'), `User-agent: *\nAllow: /\nSitemap: ${site.origin}/sitemap.xml\n`);
   for (const info of pages) {
     const html = await readFile(join(dir, info.path.slice(1), 'index.html'), 'utf8');
-    assert.ok(html.includes(`<html lang="${info.locale}"`), info.path);
+    assert.match(html, new RegExp(`<html[^>]*lang="${info.locale}"`), info.path);
+    assert.equal((html.match(/src="\/js\/cassette-analytics\.js"/g) || []).length, 1, info.path);
+    assert.equal((html.match(/href="\/css\/cassette-banner\.css"/g) || []).length, 1, info.path);
+    assert.equal((html.match(/id="cassette-banners"/g) || []).length, 1, info.path);
+    assert.equal(html.includes('data-cassette-spa'), info.kind !== 'service', info.path);
     assert.ok(html.includes(`<title>${info.title}</title>`), info.path);
     assert.equal((html.match(/<meta[^>]+name="description"/g) || []).length, 1, info.path);
     assert.equal((html.match(/<h1>/g) || []).length, 1, info.path);

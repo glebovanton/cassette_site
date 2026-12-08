@@ -60,6 +60,8 @@ const onSubmit = async () => {
     submitting.value = false;
   }
 
+  // No form fields or response payload are sent to analytics.
+  window.CassetteAnalytics?.lead?.();
   name.value = null;
   phone.value = null;
   message.value = null;

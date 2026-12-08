@@ -1,5 +1,5 @@
 <!DOCTYPE html>
-<html lang="be" translate="no" class="notranslate">
+<html data-cassette-spa lang="be" translate="no" class="notranslate">
   <head>
     <meta charset="utf-8">
     <title><%= productName %></title>
@@ -19,10 +19,13 @@
     <link data-cassette-hero-preload rel="preload" as="image" type="image/webp" fetchpriority="high" href="/media/cassette-hero-1920-091e9b7059.webp" media="not all and (max-width: 1000px)">
     <link data-cassette-hero-preload rel="preload" as="image" type="image/webp" href="/media/cassette-logo-405-d9c951bdfb.webp">
     <link rel="stylesheet" href="/media/cassette-site.css">
+    <link rel="stylesheet" href="/css/cassette-banner.css">
+    <script defer src="/js/cassette-analytics.js"></script>
     <script defer src="/js/cassette-integrations.js"></script>
   </head>
   <body>
     <noscript><img height="1" width="1" style="display:none" src="https://www.facebook.com/tr?id=418803059312745&amp;ev=PageView&amp;noscript=1" alt=""/></noscript>
+    <div id="cassette-banners" class="cassette-banner-stack"></div>
     <!-- quasar:entry-point -->
   </body>
 </html>

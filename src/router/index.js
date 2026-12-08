@@ -36,7 +36,13 @@ export default defineRouter((/* { store, ssrContext } */) => {
   });
 
   Router.afterEach((to, from, failure) => {
-    if (!failure) applyPageSeo(to);
+    if (failure) return;
+    applyPageSeo(to);
+    if (typeof window !== 'undefined') {
+      // A persistent marker also handles the router winning the race with defer.
+      document.documentElement.dataset.cassetteRouteReady = 'true';
+      window.dispatchEvent(new Event('cassette:route-ready'));
+    }
   });
 
   return Router;

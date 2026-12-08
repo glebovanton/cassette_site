@@ -86,9 +86,12 @@ export function renderService(info) {
 ${renderSeo(info)}
 <link rel="icon" href="/favicon.ico">
 <link rel="stylesheet" href="/media/cassette-site.css">
+<link rel="stylesheet" href="/css/cassette-banner.css">
+<script defer src="/js/cassette-analytics.js"></script>
 <script defer src="/js/cassette-integrations.js"></script>
 </head>
 <body style="margin:0">
+<div id="cassette-banners" class="cassette-banner-stack"></div>
 <noscript><img width="1" height="1" style="display:none" src="https://www.facebook.com/tr?id=418803059312745&amp;ev=PageView&amp;noscript=1" alt=""></noscript>
 <main class="cassette-static"><div class="cassette-static-container">
 ${header(info)}
