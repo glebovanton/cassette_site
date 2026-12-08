@@ -33,9 +33,9 @@ const prices = computed(() => (
   >
     <div class="row">
       <div class="col-lg-12">
-        <h3 class="header3">
+        <h2 class="header3">
           {{ selectedLanguage === "Ru" ? "Стоимость занятий" : "Кошт заняткаў" }}
-        </h3>
+        </h2>
         <div
           v-for="(priceSection, index) in prices"
           :key="`priceSection-${index}`"

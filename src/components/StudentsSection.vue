@@ -28,9 +28,9 @@ const students = computed(() => (
   >
     <div class="row">
       <div class="col-lg-12">
-        <h3 class="header3">
+        <h2 class="header3">
           {{ selectedLanguage === "Ru" ? "Наши Ученики" : "Вучні" }}
-        </h3>
+        </h2>
         <router-link class="more-details" :to="localizedPath('students', selectedLanguage)">{{
             selectedLanguage === "Ru" ? "Подробнее" : "Падрабязна"
           }}</router-link>

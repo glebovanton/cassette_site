@@ -2,6 +2,7 @@
 import { computed, toRefs } from 'vue';
 import { useStore } from 'vuex';
 import { localizedPath } from 'src/site/pages.js';
+import client3Webp from '../statics/img/client3.webp';
 import AboutUsSection from 'src/components/AboutUsSection.vue';
 import PricesSection from 'src/components/PricesSection.vue';
 import StudentsSection from 'src/components/StudentsSection.vue';
@@ -37,9 +38,9 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
       >
         <div class="row">
           <div class="col-lg-12">
-            <h3 class="header3">
+            <h2 class="header3">
               {{ selectedLanguage === "Ru" ? "Отзывы о нас" : "Водгукі" }}
-            </h3>
+            </h2>
             <div class="row">
               <div class="col-xs-12">
                 <router-link class="more-details" :to="localizedPath('feedback', selectedLanguage)">{{
@@ -56,11 +57,11 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
       >
         <div class="row">
           <div class="col-lg-12">
-            <h3 class="header3">
+            <h2 class="header3">
               {{
                 selectedLanguage === "Ru" ? "Наши партнёры" : "Нашы партнёры"
               }}
-            </h3>
+            </h2>
             <div class="row">
               <div class="col-sm-3 col-xs-6">
                 <img
@@ -68,7 +69,9 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
                   loading="lazy"
                   decoding="async"
                   src="../statics/img/client1.svg"
-                  alt="client"
+                  width="400"
+                  height="267"
+                  alt="Soundcafe"
                 />
               </div>
               <div class="col-sm-3 col-xs-6">
@@ -77,17 +80,24 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
                   loading="lazy"
                   decoding="async"
                   src="../statics/img/client2.svg"
-                  alt="client"
+                  width="400"
+                  height="267"
+                  alt="Хороший звук"
                 />
               </div>
               <div class="col-sm-3 col-xs-6">
-                <img
-                  class="img-responsive"
-                  loading="lazy"
-                  decoding="async"
-                  src="../statics/img/client3.png"
-                  alt="client"
-                />
+                <picture>
+                  <source :srcset="client3Webp" type="image/webp" />
+                  <img
+                    class="img-responsive"
+                    loading="lazy"
+                    decoding="async"
+                    src="../statics/img/client3.png"
+                    width="1200"
+                    height="800"
+                    alt="Habemus talentis! 1975"
+                  />
+                </picture>
               </div>
               <div class="col-sm-3 col-xs-6">
                 <img
@@ -95,7 +105,9 @@ const requestData = computed(() => store.getters['StoreCassette/requestData']);
                   loading="lazy"
                   decoding="async"
                   src="../statics/img/client4.png"
-                  alt="client"
+                  width="120"
+                  height="80"
+                  :alt="selectedLanguage === 'Ru' ? 'Логотип партнёра' : 'Лагатып партнёра'"
                 />
               </div>
             </div>
@@ -132,6 +144,7 @@ ul {
         text-align: center;
         img {
           display: inline-block;
+          height: auto;
         }
       }
     }

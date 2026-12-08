@@ -31,9 +31,9 @@ const teachers = computed(() => (
   >
     <div class="row">
       <div class="col-lg-12">
-        <h3 class="header3">
+        <h2 class="header3">
           {{ selectedLanguage === "Ru" ? "Наши Педагоги" : "Педагогі" }}
-        </h3>
+        </h2>
         <div class="row minus-margin">
           <div
             v-for="(teacher, index) in teachers"

@@ -285,3 +285,15 @@ strong {
 @media (prefers-reduced-motion: reduce) {
   .animated { animation-duration: 0.01ms !important; }
 }
+
+/* Semantic heading ranks, retaining the original visual hierarchy. */
+h2.header3 {
+  color: #fff;
+  font-weight: inherit;
+  letter-spacing: normal;
+  line-height: 35px;
+}
+h3.header6 {
+  font-weight: inherit;
+  line-height: inherit;
+}

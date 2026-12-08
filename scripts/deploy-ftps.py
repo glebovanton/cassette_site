@@ -38,7 +38,7 @@ ROUTE_ENTRIES = tuple(
     for page in SITE['pages'].values() for locale in SITE['locales'].values()
     if locale['prefix'] or page['slug']
 )
-SEO_FILES = ('robots.txt', 'sitemap.xml')
+SEO_FILES = ('robots.txt', 'sitemap.xml', 'llms.txt', '.well-known/ard.json')
 
 
 def require(condition, message):
@@ -55,7 +55,8 @@ def inventory(root):
         require(not any(ord(c) < 32 or ord(c) == 127 for c in rel), 'Unsafe build filename')
         if rel == '.htaccess':
             continue  # Keep live Apache/Passenger configuration unchanged.
-        require(not any(part.startswith('.') for part in PurePosixPath(rel).parts), 'Unexpected hidden build path')
+        allowed_discovery_path = (rel == '.well-known' and path.is_dir()) or rel == '.well-known/ard.json'
+        require(allowed_discovery_path or not any(part.startswith('.') for part in PurePosixPath(rel).parts), 'Unexpected hidden build path')
         require(PurePosixPath(rel).parts[0] not in {'scripts', 'server', 'tests', 'src', 'node_modules'}, 'Unexpected source directory in build')
         require(path.name.lower() not in ({CONFIG, ASSET_STATE, 'cassette-mail-rate-limit.json', 'cms.json', 'package.json', 'package-lock.json'} | CMS_PRIVATE)
                 and not path.name.lower().startswith('cassette-cms-temp-'), 'Private or source file in build')
@@ -333,6 +334,9 @@ def check_public_seo(relative, source):
         request = Request(url, headers={'Accept-Encoding': 'identity', 'Cache-Control': 'no-cache'})
         with urlopen(request, timeout=20) as response:
             require(response.status == 200 and response.geturl() in urls, 'SEO file unavailable')
+            if relative in {'llms.txt', '.well-known/ard.json'}:
+                expected_type = 'text/plain' if relative == 'llms.txt' else 'application/json'
+                require(response.headers.get_content_type() == expected_type, 'Discovery file has incorrect content type')
             require(response.read(len(expected) + 1) == expected, 'SEO file does not match uploaded build')
     print(f'PUBLIC SEO CHECK: OK (/{relative})', flush=True)
 
@@ -415,6 +419,7 @@ def main():
         # Publish sitemap and robots only after every public route is readable.
         for rel in SEO_FILES:
             stage = 'public SEO file ' + rel
+            ensure_parent(ftp, rel)
             replace(ftp, PUBLIC + '/' + rel, args.dist / rel, '644')
             check_public_seo(rel, args.dist / rel)
         stage = 'private mail configuration'

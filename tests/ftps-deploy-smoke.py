@@ -86,7 +86,9 @@ class Tests(unittest.TestCase):
             entry.parent.mkdir(parents=True, exist_ok=True)
             entry.write_text('route')
         for relative in d.SEO_FILES:
-            (self.root / relative).write_text('seo')
+            path = self.root / relative
+            path.parent.mkdir(parents=True, exist_ok=True)
+            path.write_text('seo')
 
     def test_inventory_order(self):
         (self.root / 'assets').mkdir()
@@ -130,7 +132,17 @@ class Tests(unittest.TestCase):
                         d.check_public_route(relative, self.root / relative)
 
     def test_inventory_requires_seo(self):
-        (self.root / 'sitemap.xml').unlink()
+        for relative in d.SEO_FILES:
+            path = self.root / relative
+            path.unlink()
+            with self.assertRaises(ValueError):
+                d.inventory(self.root)
+            path.write_text('seo')
+
+    def test_inventory_allows_only_public_ard_in_well_known(self):
+        self.assertIn('.well-known/ard.json', d.inventory(self.root))
+        forbidden = self.root / '.well-known' / 'private.json'
+        forbidden.write_text('private')
         with self.assertRaises(ValueError):
             d.inventory(self.root)
 
@@ -145,6 +157,20 @@ class Tests(unittest.TestCase):
             response.read.return_value = b'<html>wrong</html>'
             with self.assertRaises(ValueError):
                 d.check_public_seo('robots.txt', self.root / 'robots.txt')
+
+    def test_discovery_content_type(self):
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.status = 200
+        response.read.return_value = b'seo'
+        with patch.object(d, 'urlopen', return_value=response):
+            for relative, content_type in (('llms.txt', 'text/plain'), ('.well-known/ard.json', 'application/json')):
+                response.geturl.return_value = 'https://cassette.by/' + relative
+                response.headers.get_content_type.return_value = content_type
+                d.check_public_seo(relative, self.root / relative)
+                response.headers.get_content_type.return_value = 'text/html'
+                with self.assertRaises(ValueError):
+                    d.check_public_seo(relative, self.root / relative)
 
     def test_inventory_rejects_symlink(self):
         (self.root / 'link').symlink_to(self.root / 'index.html')

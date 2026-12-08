@@ -115,3 +115,38 @@ export function renderSitemap(pages) {
 export function renderRobots() {
   return `User-agent: *\nAllow: /\nSitemap: ${site.origin}/sitemap.xml\n`;
 }
+
+// Public, read-only discovery: no tool endpoints or private CMS data.
+export function renderLlms(pages) {
+  const sections = localeCodes.map((locale) => {
+    const title = locale === 'ru' ? 'Русский' : 'Беларуская';
+    const links = pages.filter((page) => page.locale === locale && page.indexable)
+      .map((page) => `- [${page.h1}](${page.canonical}): ${page.description}`);
+    return [`## ${title}`, ...links].join('\n');
+  });
+  return [
+    `# ${site.brand} — музычная студыя ў Мінску / музыкальная студия в Минске`,
+    '',
+    '> Музыкальное обучение в Минске: хор, вокал и гитара. Сайт на белорусском и русском языках. Актуальные условия и стоимость уточняйте на сайте или у студии.',
+    '',
+    ...sections.flatMap((section) => [section, '']),
+  ].join('\n');
+}
+
+export function renderArd() {
+  return JSON.stringify({
+    entries: [{
+      identifier: `urn:air:${new URL(site.origin).hostname}:information:studio-guide`,
+      displayName: `${site.brand} — Studio information guide`,
+      type: 'text/plain',
+      url: site.origin + '/llms.txt',
+      description: 'Public, read-only overview and links to the music studio website in Belarusian and Russian. No booking or other callable API.',
+      representativeQueries: [
+        'Где в Минске заниматься хоровым пением?',
+        'Уроки вокала и гитары в Минске',
+        'Як запісацца на заняткі ў студыі Cassette?',
+        'Where can I find information about Cassette music lessons in Minsk?',
+      ],
+    }],
+  }, null, 2) + '\n';
+}

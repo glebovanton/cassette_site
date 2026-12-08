@@ -32,9 +32,9 @@ const services = computed(() => (requestData.value?.requestData?.allServices?.ma
   >
     <div class="row">
       <div class="col-lg-12">
-        <h3 class="header3">
+        <h2 class="header3">
           {{ selectedLanguage === "Ru" ? "О нас" : "Пра нас" }}
-        </h3>
+        </h2>
         <p class="text1">
           <template v-if="selectedLanguage === 'Ru'"
           >Творчество – это необходимый элемент нашей жизни. Каждый
@@ -67,9 +67,9 @@ const services = computed(() => (requestData.value?.requestData?.allServices?.ma
             class="item"
           >
             <span class="icon fa fa-chevron-circle-right"></span>
-            <h6 class="header6 title">
+            <h3 class="header6 title">
               {{ service.name[selectedLanguageIndex].value }}
-            </h6>
+            </h3>
             <p class="description">
               {{ service.description[selectedLanguageIndex].value }}
             </p>

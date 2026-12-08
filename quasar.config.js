@@ -3,7 +3,7 @@ import { resolve } from 'node:path';
 import { createRouteEntries } from './scripts/create-route-entries.mjs';
 
 export default defineConfig(ctx => ({
-  boot: ['vuex', 'axios', 'lazyload'],
+  boot: ['vuex', 'axios'],
 
   css: ['app.scss'],
 

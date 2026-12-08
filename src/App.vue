@@ -34,6 +34,8 @@ onMounted(async () => {
 <template>
   <div translate="no" class="notranslate">
     <LanguageButton :languages="languages" :aria-label="site.locales[locale].language" />
-    <router-view />
+    <main>
+      <router-view />
+    </main>
   </div>
 </template>

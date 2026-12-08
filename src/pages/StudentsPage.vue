@@ -54,12 +54,15 @@ const students = computed(() => requestData.value?.requestData?.allStudents?.map
           class="student-section"
           :key="`student-${index}`"
         >
-          <div
-            v-lazy:background-image="student.url"
+          <img
+            :src="student.url || loadingPlaceholder"
             :style="{ backgroundImage: `url(${loadingPlaceholder})` }"
             class="img-responsive"
-          ></div>
-          <h6 class="description">{{ student.name }} {{ student.surname }}</h6>
+            loading="lazy"
+            decoding="async"
+            alt=""
+          />
+          <h2 class="description">{{ student.name }} {{ student.surname }}</h2>
           <p class="about-student">
             {{ student.description }}
           </p>
@@ -111,6 +114,8 @@ const students = computed(() => requestData.value?.requestData?.allStudents?.map
           width: 48%;
         }
         .img-responsive {
+          display: block;
+          object-fit: cover;
           background-size: cover;
           margin-bottom: calc($spacer/2);
           background-position: center;
@@ -122,6 +127,9 @@ const students = computed(() => requestData.value?.requestData?.allStudents?.map
           }
         }
         .description {
+          color: #fff;
+          font: inherit;
+          letter-spacing: normal;
           margin-bottom: calc($spacer/3);
         }
         .about-student {

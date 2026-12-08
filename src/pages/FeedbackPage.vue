@@ -69,14 +69,19 @@ const seo = computed(() => pageInfo('feedback', selectedLanguage.value === 'Ru' 
           class="client-section"
           :key="`feedback-${index}`"
         >
-          <div
+          <img
             v-if="client.imgsrc && client.imgsrc.url"
-            v-lazy:background-image="client.imgsrc.url"
+            :src="client.imgsrc.url"
             :style="{ backgroundImage: `url(${loadingPlaceholder})` }"
             class="img-responsive"
-          ></div>
+            loading="lazy"
+            decoding="async"
+            alt=""
+            width="100"
+            height="100"
+          />
           <div class="description-wrap">
-            <h6 class="description-name">
+            <h2 class="description-name">
               <a
                 v-if="client.link"
                 class="description-name"
@@ -85,7 +90,7 @@ const seo = computed(() => pageInfo('feedback', selectedLanguage.value === 'Ru' 
                 {{ client.name }}
               </a>
               <template v-else>{{ client.name }}</template>
-            </h6>
+            </h2>
             <p class="about-client">
               {{ client.description }}
             </p>
@@ -147,6 +152,9 @@ const seo = computed(() => pageInfo('feedback', selectedLanguage.value === 'Ru' 
         justify-content: space-between;
         margin-bottom: calc($spacer/2);
         .img-responsive {
+          display: block;
+          min-width: 0;
+          object-fit: cover;
           background-size: cover;
           margin-right: calc($spacer/2);
           margin-bottom: calc($spacer/2);
@@ -164,6 +172,11 @@ const seo = computed(() => pageInfo('feedback', selectedLanguage.value === 'Ru' 
               font-weight: bold;
               color: #fff;
             }
+          }
+          h2.description-name {
+            font: inherit;
+            font-weight: bold;
+            letter-spacing: normal;
           }
           .about-client {
             margin-bottom: $spacer;

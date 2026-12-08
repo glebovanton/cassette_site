@@ -4,7 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { allPages, pageInfo } from '../src/site/pages.js';
 import { localizeCmsImages } from '../src/site/cms-media.js';
 import { prepareCmsMedia } from './prepare-cms-media.mjs';
-import { escapeHtml, safeJson, renderSeo, renderSnapshot, renderService, renderSitemap, renderRobots } from './render-site.mjs';
+import { escapeHtml, safeJson, renderSeo, renderSnapshot, renderService, renderSitemap, renderRobots, renderLlms, renderArd } from './render-site.mjs';
 
 const APP = /(<div\b[^>]*\bid=(?:"q-app"|'q-app'|q-app)(?=[\s>])[^>]*>)\s*<\/div>/i;
 const SEO_BLOCK = /<!--cassette:seo:start-->[\s\S]*?<!--cassette:seo:end-->/g;
@@ -49,6 +49,9 @@ export async function createRouteEntries(dist = resolve('dist/spa'), options = {
   await writeFile(join(dist, 'index.html'), renderSpa(root, pageInfo('home'), localized, mapping));
   await writeFile(join(dist, 'sitemap.xml'), renderSitemap(pages));
   await writeFile(join(dist, 'robots.txt'), renderRobots());
+  await writeFile(join(dist, 'llms.txt'), renderLlms(pages));
+  await mkdir(join(dist, '.well-known'), { recursive: true });
+  await writeFile(join(dist, '.well-known', 'ard.json'), renderArd());
   console.log(`STATIC SITE ENTRIES: OK (${pages.length} pages, ${pages.filter((page) => page.indexable).length} sitemap URLs)`);
 }
 

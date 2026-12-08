@@ -42,6 +42,7 @@ export function headTags(info) {
     ['meta', { name: 'description', content: info.description }],
     ['meta', { name: 'robots', content: info.noindex ? 'noindex, follow' : 'index, follow' }],
     ['link', { rel: 'canonical', href: info.canonical }],
+    ['link', { rel: 'ard', href: site.origin + '/.well-known/ard.json' }],
     ...info.alternates.map(({ code, href }) => ['link', { rel: 'alternate', hreflang: code, href }]),
     ['meta', { property: 'og:type', content: 'website' }],
     ['meta', { property: 'og:site_name', content: site.brand }],

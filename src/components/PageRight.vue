@@ -43,12 +43,12 @@ export default {
       class="container-fluid align-center animated sec-pad"
       :class="{ fadeInRight: isContactsOpened }"
     >
-      <h3>
+      <h2 class="contact-heading">
         <template v-if="selectedLanguage === 'Ru'"
           >Здравствуйте, рады Вас видеть!</template
         >
         <template v-else>Вітаем вас!</template>
-      </h3>
+      </h2>
       <p class="text1">
         <template v-if="selectedLanguage === 'Ru'"
           >Cassette - уютная студия музыкального обучения в самом центре Минска.
@@ -142,7 +142,10 @@ export default {
 .page-right {
   padding: calc($spacer / 2) calc($spacer * 1.5);
   color: white;
-  h3 {
+  .contact-heading {
+    color: #fff;
+    font-weight: inherit;
+    letter-spacing: normal;
     font-size: 24px;
     line-height: 35px;
     padding-bottom: 32px;

@@ -70,6 +70,19 @@ try {
   assert.equal(localizeCmsImages(cms, { [source]: 'https://evil.example/x.webp' }).allTeachers[0].imgsrc.url, source);
   await createRouteEntries(dir, { cms, mapping });
   const sitemap = await readFile(join(dir, 'sitemap.xml'), 'utf8');
+  const llms = await readFile(join(dir, 'llms.txt'), 'utf8');
+  const ard = JSON.parse(await readFile(join(dir, '.well-known', 'ard.json'), 'utf8'));
+  assert.match(llms, /^# Cassette /);
+  assert.ok(llms.length > 50);
+  const links = [...llms.matchAll(/\]\((https:\/\/[^)]+)\)/g)].map((match) => match[1]);
+  assert.deepEqual(links.sort(), allPages().filter((page) => page.indexable).map((page) => page.canonical).sort());
+  assert.equal(ard.entries.length, 1);
+  const [resource] = ard.entries;
+  assert.equal(resource.identifier, `urn:air:${new URL(site.origin).hostname}:information:studio-guide`);
+  assert.equal(resource.type, 'text/plain');
+  assert.equal(resource.url, site.origin + '/llms.txt');
+  assert.ok(!('data' in resource));
+  assert.equal(resource.representativeQueries.length, 4);
   const pages = allPages();
   assert.ok(pages.every((page) => page.id !== 'temp'));
   for (const path of ['temp/index.html', 'ru/temp/index.html']) {
@@ -90,6 +103,8 @@ try {
     assert.equal((html.match(/<h1>/g) || []).length, 1, info.path);
     assert.ok(html.includes(`<h1>${info.h1}</h1>`), info.path);
     assert.ok(html.includes(`rel="canonical" href="${info.canonical}"`), info.path);
+    assert.equal((html.match(/rel="ard"/g) || []).length, 1, info.path);
+    assert.ok(html.includes(`rel="ard" href="${site.origin}/.well-known/ard.json"`), info.path);
     assert.ok(html.includes(`name="robots" content="${info.noindex ? 'noindex, follow' : 'index, follow'}"`));
     assert.equal(sitemap.includes(`<loc>${site.origin + info.path}</loc>`), info.indexable, info.path);
     for (const alt of info.alternates) assert.ok(html.includes(`hreflang="${alt.code}" href="${alt.href}"`), info.path);
@@ -116,6 +131,8 @@ try {
   const before = await readFile(join(dir, 'index.html'), 'utf8');
   await createRouteEntries(dir, { cms, mapping });
   assert.equal(await readFile(join(dir, 'index.html'), 'utf8'), before);
+  assert.equal(await readFile(join(dir, 'llms.txt'), 'utf8'), llms);
+  assert.deepEqual(JSON.parse(await readFile(join(dir, '.well-known', 'ard.json'), 'utf8')), ard);
   await writeFile(join(dir, 'index.html'), '<script src="assets/index.js"></script>');
   await assert.rejects(createRouteEntries(dir, { cms, mapping }), /Relative resource/);
 } finally { await rm(dir, { recursive: true, force: true }); }
