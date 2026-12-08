@@ -5,7 +5,6 @@ const components = {
   home: IndexPage,
   students: () => import('pages/StudentsPage.vue'),
   feedback: () => import('pages/FeedbackPage.vue'),
-  temp: () => import('pages/TempPage.vue'),
 };
 
 const routes = spaIds.flatMap((id) => localeCodes.map((locale) => ({

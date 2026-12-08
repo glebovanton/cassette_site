@@ -14,7 +14,9 @@ const legacy = (url) => legacyHistoryTarget(new URL(url, site.origin));
 assert.equal(legacy('/#/'), '/');
 assert.equal(legacy('/#/students'), '/students/');
 assert.equal(legacy('/#/feedback/'), '/feedback/');
-assert.equal(legacy('/#/temp'), '/temp/');
+assert.equal(legacy('/#/temp'), '/');
+assert.equal(legacy('/#/temp/?utm_source=old'), '/?utm_source=old');
+assert.equal(legacy('/#/temp#contact'), '/#contact');
 assert.equal(legacy('/?utm_source=old#/students?x=1#bio'), '/students/?utm_source=old&x=1#bio');
 assert.equal(legacy('/#/students#bio'), '/students/#bio');
 assert.equal(legacy('/index.html#/?x=1'), '/?x=1');
@@ -69,6 +71,11 @@ try {
   await createRouteEntries(dir, { cms, mapping });
   const sitemap = await readFile(join(dir, 'sitemap.xml'), 'utf8');
   const pages = allPages();
+  assert.ok(pages.every((page) => page.id !== 'temp'));
+  for (const path of ['temp/index.html', 'ru/temp/index.html']) {
+    await assert.rejects(readFile(join(dir, path)), { code: 'ENOENT' });
+  }
+  assert.ok(!sitemap.includes('/temp/'));
   assert.equal((sitemap.match(/<loc>/g) || []).length, pages.filter((page) => page.indexable).length);
   assert.equal(await readFile(join(dir, 'robots.txt'), 'utf8'), `User-agent: *\nAllow: /\nSitemap: ${site.origin}/sitemap.xml\n`);
   for (const info of pages) {

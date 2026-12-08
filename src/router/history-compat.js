@@ -9,7 +9,8 @@ export function legacyHistoryTarget({ pathname, search, hash }) {
   if (pathname !== '/' && pathname !== '/index.html') return null;
   const match = /^#\/(?:(students|feedback|temp)\/?)?([?#].*)?$/.exec(hash);
   if (!match) return null;
-  const route = match[1] ? pagePaths[match[1]] : '/';
+  // The retired countdown has no standalone page anymore.
+  const route = match[1] && match[1] !== 'temp' ? pagePaths[match[1]] : '/';
   const suffix = match[2] || '';
   const hashIndex = suffix.indexOf('#');
   const anchor = hashIndex === -1 ? '' : suffix.slice(hashIndex);
