@@ -1,6 +1,5 @@
 <script setup>
 import {
-  defineAsyncComponent,
   ref,
   computed,
 } from 'vue';
@@ -8,8 +7,7 @@ import { useStore } from 'vuex';
 import { localizedPath, pageInfo } from 'src/site/pages.js';
 import { oferta } from 'src/statics/text.js';
 import { loadingPlaceholder } from 'src/statics/consts.js';
-
-const CassettePlayer = defineAsyncComponent(() => import('src/components/CassettePlayer.vue'));
+import CassettePlayer from 'src/components/CassettePlayer.vue';
 
 const store = useStore();
 
@@ -93,9 +91,11 @@ const seo = computed(() => pageInfo('feedback', selectedLanguage.value === 'Ru' 
             </p>
             <CassettePlayer
               v-if="client.video && client.video.url"
-              :key="`video-${index}`"
-              :video-src="`${client.video.url}`"
-              :thumbnail="`${client.imgsrc && client.imgsrc.url}`"
+              :key="client.video.url"
+              :video-src="client.video.url"
+              :thumbnail="client.imgsrc?.url"
+              :fallback-label="selectedLanguage === 'Ru' ? 'Открыть видео (MP4)' : 'Адкрыць відэа (MP4)'"
+              :label="`${selectedLanguage === 'Ru' ? 'Видеоотзыв' : 'Відэаводгук'}: ${client.name}`"
             />
           </div>
         </figure>
@@ -157,6 +157,7 @@ const seo = computed(() => pageInfo('feedback', selectedLanguage.value === 'Ru' 
         }
         .description-wrap {
           width: 100%;
+          min-width: 0;
           .description {
             margin-bottom: calc($spacer/3);
             &-name {
