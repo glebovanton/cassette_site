@@ -54,3 +54,5 @@ cassette-mail-rate-limit.json
 
 /.npmrc
 /src.zip
+
+/public/.htaccess
