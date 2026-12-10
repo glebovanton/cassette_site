@@ -4,6 +4,7 @@ import { pathToFileURL } from 'node:url';
 import { allPages, pageInfo } from '../src/site/pages.js';
 import { localizeCmsImages } from '../src/site/cms-media.js';
 import { prepareCmsMedia } from './prepare-cms-media.mjs';
+import { HOMEPAGE_QUERY } from '../src/statics/consts.js';
 import { escapeHtml, safeJson, renderSeo, renderSnapshot, renderService, renderSitemap, renderRobots, renderLlms, renderArd } from './render-site.mjs';
 
 const APP = /(<div\b[^>]*\bid=(?:"q-app"|'q-app'|q-app)(?=[\s>])[^>]*>)\s*<\/div>/i;
@@ -48,6 +49,8 @@ export async function createRouteEntries(dist = resolve('dist/spa'), options = {
   }
   await writeFile(join(dist, 'index.html'), renderSpa(root, pageInfo('home'), localized, mapping));
   await writeFile(join(dist, 'sitemap.xml'), renderSitemap(pages));
+  // The GraphQL query is public site metadata; only the DatoCMS token stays private.
+  await writeFile(join(dist, 'cms-query.json'), JSON.stringify({ query: HOMEPAGE_QUERY }) + '\n');
   await writeFile(join(dist, 'robots.txt'), renderRobots());
   await writeFile(join(dist, 'llms.txt'), renderLlms(pages));
   await mkdir(join(dist, '.well-known'), { recursive: true });

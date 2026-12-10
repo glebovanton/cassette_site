@@ -9,6 +9,7 @@ import { safeJson } from '../scripts/render-site.mjs';
 import { optimizedUrl, prepareCmsMedia } from '../scripts/prepare-cms-media.mjs';
 import { localizeCmsImages } from '../src/site/cms-media.js';
 import { applyPageSeo } from '../src/site/browser-seo.js';
+import { HOMEPAGE_QUERY } from '../src/statics/consts.js';
 
 const legacy = (url) => legacyHistoryTarget(new URL(url, site.origin));
 assert.equal(legacy('/#/'), '/');
@@ -70,6 +71,8 @@ try {
   assert.equal(localizeCmsImages(cms, { [source]: 'https://evil.example/x.webp' }).allTeachers[0].imgsrc.url, source);
   await createRouteEntries(dir, { cms, mapping });
   const sitemap = await readFile(join(dir, 'sitemap.xml'), 'utf8');
+  const cmsQuery = JSON.parse(await readFile(join(dir, 'cms-query.json'), 'utf8'));
+  assert.equal(cmsQuery.query, HOMEPAGE_QUERY);
   const llms = await readFile(join(dir, 'llms.txt'), 'utf8');
   const ard = JSON.parse(await readFile(join(dir, '.well-known', 'ard.json'), 'utf8'));
   assert.match(llms, /^# Cassette /);
@@ -132,6 +135,7 @@ try {
   await createRouteEntries(dir, { cms, mapping });
   assert.equal(await readFile(join(dir, 'index.html'), 'utf8'), before);
   assert.equal(await readFile(join(dir, 'llms.txt'), 'utf8'), llms);
+  assert.deepEqual(JSON.parse(await readFile(join(dir, 'cms-query.json'), 'utf8')), cmsQuery);
   assert.deepEqual(JSON.parse(await readFile(join(dir, '.well-known', 'ard.json'), 'utf8')), ard);
   await writeFile(join(dir, 'index.html'), '<script src="assets/index.js"></script>');
   await assert.rejects(createRouteEntries(dir, { cms, mapping }), /Relative resource/);
@@ -154,4 +158,4 @@ assert.equal(doc.documentElement.lang, 'be');
 applyPageSeo({ meta: {} }, doc);
 assert.equal(tags.length, 1);
 assert.equal(tags[0].attrs.content, 'noindex, follow');
-console.log('HISTORY / SEO / CMS MEDIA SMOKE: OK (legacy links, locale URLs, static HTML, canonical, hreflang, sitemap, escaping, idempotency, fallback, browser metadata)');
+console.log('HISTORY / SEO / CMS MEDIA SMOKE: OK (legacy links, locale URLs, static HTML, canonical, hreflang, sitemap, public CMS query, escaping, idempotency, fallback, browser metadata)');

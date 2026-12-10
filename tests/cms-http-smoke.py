@@ -23,6 +23,7 @@ def main():
         public = root / 'public_html'
         public.mkdir()
         shutil.copyfile(ROOT / 'public/cms.php', public / 'cms.php')
+        (public / 'cms-query.json').write_text(json.dumps({'query': QUERY}))
         config = root / 'cassette-cms-config.json'
         cache = root / 'cassette-cms-cache.json'
         lock = root / 'cassette-cms-refresh.lock'
@@ -80,7 +81,7 @@ def main():
             assert headers['Cache-Control'] == 'no-store'
             config.unlink()
             assert call()[0] == 503
-            print('CMS HTTP SMOKE: OK (hit, stale, errors, methods, private files)')
+            print('CMS HTTP SMOKE: OK (hit, stale, errors, methods, public query, private files)')
         finally:
             server.terminate()
             server.wait(timeout=5)

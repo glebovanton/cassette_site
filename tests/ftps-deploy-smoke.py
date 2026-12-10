@@ -20,8 +20,8 @@ spec.loader.exec_module(d)
 
 
 class FakeFTP:
-    def __init__(self):
-        self.files = {'/cassette-mail-config.php': (b'old', '600')}
+    def __init__(self, files=None):
+        self.files = files if files is not None else {'/cassette-mail-config.php': (b'old', '600')}
         self.corrupt = False
         self.fail_chmod = False
         self.fail_rename = False
@@ -85,6 +85,7 @@ class Tests(unittest.TestCase):
             entry = self.root / relative
             entry.parent.mkdir(parents=True, exist_ok=True)
             entry.write_text('route')
+        (self.root / d.CMS_QUERY_FILE).write_text('{\"query\":\"fixture\"}\n')
         for relative in d.SEO_FILES:
             path = self.root / relative
             path.parent.mkdir(parents=True, exist_ok=True)
@@ -95,7 +96,7 @@ class Tests(unittest.TestCase):
         (self.root / 'assets/app.js').write_text('js')
         (self.root / 'assets/app.js.map').write_text('map')
         (self.root / '.htaccess').write_text('keep remote')
-        self.assertEqual(d.inventory(self.root), [*sorted(['assets/app.js', *d.ROUTE_ENTRIES, *d.SEO_FILES]), 'cms.php', 'sendmail.php', 'index.html'])
+        self.assertEqual(d.inventory(self.root), [*sorted(['assets/app.js', d.CMS_QUERY_FILE, *d.ROUTE_ENTRIES, *d.SEO_FILES]), 'cms.php', 'sendmail.php', 'index.html'])
 
     def test_inventory_rejects_private_and_unexpected_php(self):
         for name in ('cassette-mail-config.php', '.env', 'bad.php', 'cms.json', 'cassette-cms-config.json', 'cassette-cms-cache.json', 'cassette-cms-refresh.lock', 'cassette-cms-temp-123', d.ASSET_STATE):
@@ -104,6 +105,11 @@ class Tests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 d.inventory(self.root)
             p.unlink()
+
+    def test_inventory_requires_cms_query(self):
+        (self.root / d.CMS_QUERY_FILE).unlink()
+        with self.assertRaises(ValueError):
+            d.inventory(self.root)
 
     def test_inventory_requires_cms(self):
         (self.root / 'cms.php').unlink()
@@ -192,10 +198,11 @@ class Tests(unittest.TestCase):
 
     def test_validate_and_preflight_never_write_asset_state(self):
         with ExitStack() as stack:
-            stack.enter_context(patch.dict(os.environ, {'FTP_HOST': d.HOST, 'FTP_DIR': d.PUBLIC,
+            stack.enter_context(patch.dict(os.environ, {'FTP_PROFILE': 's2', 'FTP_HOST': d.HOST, 'FTP_DIR': d.PUBLIC,
                                                        'FTP_USERNAME': 'test', 'FTP_PASSWORD': 'test'}))
             ftp = stack.enter_context(patch.object(d, 'FTP_TLS', return_value=MagicMock()))
             stack.enter_context(patch.object(d, 'check_remote'))
+            probe = stack.enter_context(patch.object(d, 'check_rename_probe'))
             begin = stack.enter_context(patch.object(d, 'begin_asset_deploy'))
             finish = stack.enter_context(patch.object(d, 'finish_asset_deploy'))
             replace = stack.enter_context(patch.object(d, 'replace'))
@@ -203,9 +210,43 @@ class Tests(unittest.TestCase):
                 with patch.object(sys, 'argv', ['deploy-ftps.py', mode, '--dist', str(self.root)]):
                     self.assertEqual(d.main(), 0)
             ftp.assert_called_once()
+            probe.assert_called_once()
             begin.assert_not_called()
             finish.assert_not_called()
             replace.assert_not_called()
+
+    def test_public_cms_query_exact_body_and_type(self):
+        source = self.root / d.CMS_QUERY_FILE
+        response = MagicMock()
+        response.__enter__.return_value = response
+        response.status = 200
+        response.geturl.return_value = 'https://cassette.by/' + d.CMS_QUERY_FILE
+        response.headers.get_content_type.return_value = 'application/json'
+        response.read.return_value = source.read_bytes()
+        with patch.object(d, 'urlopen', return_value=response):
+            d.check_public_query(source)
+            response.headers.get_content_type.return_value = 'text/html'
+            with self.assertRaises(ValueError):
+                d.check_public_query(source)
+            response.headers.get_content_type.return_value = 'application/json'
+            response.read.return_value = b'{}'
+            with self.assertRaises(ValueError):
+                d.check_public_query(source)
+
+    def test_public_file_blocked_requires_403_or_404(self):
+        url = 'https://cassette.by/.cassette-deploy-probe.tmp'
+        for status in (403, 404):
+            with patch.object(d, 'urlopen', side_effect=HTTPError(url, status, 'Blocked', {}, None)):
+                d.check_public_file_blocked('.cassette-deploy-probe.tmp')
+        for status in (200, 500):
+            if status == 200:
+                with patch.object(d, 'urlopen', return_value=MagicMock()):
+                    with self.assertRaises(ValueError):
+                        d.check_public_file_blocked('.cassette-deploy-probe.tmp')
+            else:
+                with patch.object(d, 'urlopen', side_effect=HTTPError(url, status, 'Unexpected', {}, None)):
+                    with self.assertRaises(ValueError):
+                        d.check_public_file_blocked('.cassette-deploy-probe.tmp')
 
     def test_public_mail_get(self):
         url = 'https://cassette.by/sendmail.php'
@@ -220,7 +261,7 @@ class Tests(unittest.TestCase):
                 d.check_public_mail()
 
     def test_deploy_cms_before_index(self):
-        scenarios = ('success', 'cms', 'route', 'home', 'mail', 'cleanup', 'state')
+        scenarios = ('success', 'query', 'cms', 'route', 'home', 'mail', 'cleanup', 'state')
         for failure in scenarios:
             with self.subTest(failure=failure), tempfile.TemporaryDirectory() as private:
                 cfg = Path(private) / 'mail.php'
@@ -230,7 +271,7 @@ class Tests(unittest.TestCase):
                     path.chmod(0o600)
                 events = []
 
-                def replace(ftp, dest, source, mode):
+                def replace(ftp, dest, source, mode, profile):
                     events.append((dest, mode))
 
                 def begin(*args):
@@ -260,17 +301,22 @@ class Tests(unittest.TestCase):
                         raise error_perm('550 denied')
 
                 with ExitStack() as stack:
-                    stack.enter_context(patch.dict(os.environ, {'FTP_HOST': d.HOST, 'FTP_DIR': d.PUBLIC,
+                    stack.enter_context(patch.dict(os.environ, {'FTP_PROFILE': 's2', 'FTP_HOST': d.HOST, 'FTP_DIR': d.PUBLIC,
                                                                'FTP_USERNAME': 'test', 'FTP_PASSWORD': 'test',
                                                                'FTP_ASSET_CLEANUP': 'true'}))
                     stack.enter_context(patch.object(sys, 'argv', ['deploy-ftps.py', 'deploy', '--dist', str(self.root),
                                                                    '--config', str(cfg), '--cms-config', str(cms)]))
-                    for name in ('check_remote', 'check_cross_directory_rename', 'ensure_parent'):
+                    for name in ('check_remote', 'check_rename_probe', 'ensure_parent'):
                         stack.enter_context(patch.object(d, name))
                     stack.enter_context(patch.object(d, 'FTP_TLS', return_value=MagicMock()))
                     stack.enter_context(patch.object(d, 'replace', side_effect=replace))
                     stack.enter_context(patch.object(d, 'begin_asset_deploy', side_effect=begin))
                     stack.enter_context(patch.object(d, 'finish_asset_deploy', side_effect=finish))
+                    def query_probe(source):
+                        events.append(('query', None))
+                        if failure == 'query':
+                            raise ValueError('CMS query unavailable')
+                    stack.enter_context(patch.object(d, 'check_public_query', side_effect=query_probe))
                     stack.enter_context(patch.object(d, 'check_public_cms', side_effect=probe))
                     stack.enter_context(patch.object(d, 'check_public_route', side_effect=route_probe))
                     stack.enter_context(patch.object(d, 'check_public_seo', side_effect=lambda rel, source: events.append(('seo ' + rel, None))))
@@ -278,13 +324,15 @@ class Tests(unittest.TestCase):
                     result = d.main()
                 expected = [('state', None)]
                 if failure != 'state':
-                    expected.extend([('/' + d.CMS_CONFIG, '600'), (d.PUBLIC + '/cms.php', '644'), ('health', None)])
-                if failure not in ('state', 'cms'):
+                    expected.extend([('/' + d.CMS_CONFIG, '600'), (d.PUBLIC + '/' + d.CMS_QUERY_FILE, '644'), ('query', None)])
+                if failure not in ('state', 'query'):
+                    expected.extend([(d.PUBLIC + '/cms.php', '644'), ('health', None)])
+                if failure not in ('state', 'query', 'cms'):
                     for relative in d.ROUTE_ENTRIES:
                         expected.extend([(d.PUBLIC + '/' + relative, '644'), ('route ' + relative, None)])
                         if failure == 'route':
                             break
-                if failure not in ('state', 'cms', 'route'):
+                if failure not in ('state', 'query', 'cms', 'route'):
                     for relative in d.SEO_FILES:
                         expected.extend([(d.PUBLIC + '/' + relative, '644'), ('seo ' + relative, None)])
                     expected.extend([('/' + d.CONFIG, '600'), (d.PUBLIC + '/sendmail.php', '644'),
@@ -298,8 +346,147 @@ class Tests(unittest.TestCase):
 
     def test_cross_directory_probe(self):
         ftp = FakeFTP()
-        d.check_cross_directory_rename(ftp)
+        d.check_rename_probe(ftp)
         self.assertEqual(ftp.files, {'/cassette-mail-config.php': (b'old', '600')})
+
+
+    def test_s2_remote_root_allows_missing_cms_config_before_first_deploy(self):
+        ftp = FakeFTP({'/public_html/index.html': (b'index', '644'),
+                       '/public_html/sendmail.php': (b'php', '644'),
+                       '/public_html/cms.php': (b'php', '644'),
+                       '/cassette-mail-config.php': (b'private', '600'),
+                       '/public_html': (b'', '755')})
+        d.check_remote(ftp, d.PROFILES['s2'])
+
+    def test_s9_preflight_runs_without_private_config_files(self):
+        with tempfile.TemporaryDirectory() as temp:
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(os.environ, {'FTP_PROFILE': 's9', 'FTP_HOST': 's9.domain.by',
+                    'FTP_DIR': '/', 'FTP_TEST_IP': '93.84.119.244', 'FTP_USERNAME': 'test', 'FTP_PASSWORD': 'test'}))
+                stack.enter_context(patch.object(d.socket, 'getaddrinfo', return_value=[(None, None, None, None, ('93.84.119.244', 443))]))
+                stack.enter_context(patch.object(sys, 'argv', ['deploy-ftps.py', 'preflight', '--dist', str(self.root)]))
+                stack.enter_context(patch.object(d, 'FTP_TLS', return_value=MagicMock()))
+                stack.enter_context(patch.object(d, 'check_remote'))
+                probe = stack.enter_context(patch.object(d, 'check_rename_probe'))
+                state_probe = stack.enter_context(patch.object(d, 'check_state_visibility_probe'))
+                self.assertEqual(d.main(), 0)
+                probe.assert_called_once()
+                state_probe.assert_called_once()
+
+    def test_s9_profile_resolution_requires_matching_host_root_and_ip(self):
+        env = {'FTP_PROFILE': 's9', 'FTP_HOST': 's9.domain.by', 'FTP_DIR': '/',
+               'FTP_TEST_IP': '93.84.119.244'}
+        with patch.dict(os.environ, env), patch.object(d.socket, 'getaddrinfo', return_value=[(None, None, None, None, ('93.84.119.244', 443))]):
+            self.assertEqual(d.resolve_profile()['name'], 's9')
+        with patch.dict(os.environ, dict(env, FTP_DIR='/public_html')), patch.object(d.socket, 'getaddrinfo', return_value=[(None, None, None, None, ('93.84.119.244', 443))]):
+            with self.assertRaises(ValueError):
+                d.resolve_profile()
+        with patch.dict(os.environ, dict(env, FTP_TEST_IP='93.84.119.237')), patch.object(d.socket, 'getaddrinfo', return_value=[(None, None, None, None, ('93.84.119.244', 443))]):
+            with self.assertRaises(ValueError):
+                d.resolve_profile()
+
+    def test_s9_remote_root_is_public_and_contains_no_private_configs(self):
+        profile = d.PROFILES['s9']
+        ftp = FakeFTP({'/index.html': (b'index', '644'), '/sendmail.php': (b'php', '644'),
+                       '/cms.php': (b'php', '644'), '/cms-query.json': (b'{}', '644')})
+        d.check_remote(ftp, profile)
+        ftp.files['/' + d.CMS_CONFIG] = (b'secret', '600')
+        with self.assertRaises(ValueError):
+            d.check_remote(ftp, profile)
+
+    def test_s9_asset_state_is_0600_and_http_blocked(self):
+        profile = d.PROFILES['s9']
+        ftp = FakeFTP({})
+        state = {'version': 1, 'entries': ['index.html'], 'assets': {}}
+        blocked = []
+        with patch.object(d, 'check_public_file_blocked', side_effect=lambda path: blocked.append(path)):
+            d.save_asset_state(ftp, state, profile)
+        self.assertEqual(ftp.files['/' + d.ASSET_STATE], (json.dumps(state, sort_keys=True, separators=(',', ':')).encode() + b'\n', '600'))
+        self.assertIn(d.ASSET_STATE, blocked)
+
+    def test_s9_state_visibility_probe_checks_non_dotfile_0600(self):
+        profile = d.PROFILES['s9']
+        ftp = FakeFTP({})
+        checked = []
+        with patch.object(d, 'check_public_file_blocked', side_effect=lambda path: checked.append(path)):
+            d.check_state_visibility_probe(ftp, profile)
+        self.assertEqual(len(checked), 1)
+        self.assertTrue(checked[0].startswith(d.ASSET_STATE + '.probe-'))
+        self.assertEqual(ftp.files, {})
+
+    def test_s9_protected_asset_state_must_not_be_public(self):
+        profile = d.PROFILES['s9']
+        ftp = FakeFTP({'/index.html': (b'index', '644'), '/sendmail.php': (b'php', '644'),
+                       '/cms.php': (b'php', '644'), '/cassette-asset-state.json': (b'{}', '600')})
+        with patch.object(d, 'check_public_file_blocked') as blocked:
+            d.check_remote(ftp, profile)
+        blocked.assert_called_once_with(d.ASSET_STATE)
+
+    def test_s9_replace_stages_hidden_file_in_ftp_root_and_checks_it(self):
+        profile = d.PROFILES['s9']
+        ftp = FakeFTP({})
+        source = self.root / 'index.html'
+        checked = []
+        with patch.object(d, 'check_public_file_blocked', side_effect=lambda path: checked.append(path)):
+            d.replace(ftp, '/assets/app.js', source, '644', profile)
+        self.assertEqual(ftp.files['/assets/app.js'], (b'index', '644'))
+        self.assertEqual(len(checked), 1)
+        self.assertTrue(checked[0].startswith('.cassette-deploy-'))
+        self.assertFalse(any('.cassette-deploy-' in path for path in ftp.files))
+
+    def test_s9_rename_probe_checks_cross_directory_targets(self):
+        profile = d.PROFILES['s9']
+        ftp = FakeFTP({'/assets/existing': (b'keep', '644'), '/.well-known/existing': (b'keep', '644')})
+        checked = []
+        with patch.object(d, 'check_public_file_blocked', side_effect=lambda path: checked.append(path)):
+            d.check_rename_probe(ftp, profile)
+        self.assertEqual(ftp.files, {'/assets/existing': (b'keep', '644'), '/.well-known/existing': (b'keep', '644')})
+        self.assertTrue(any(path.startswith('assets/.cassette-deploy-target-') for path in checked))
+        self.assertTrue(any(path.startswith('.well-known/.cassette-deploy-target-') for path in checked))
+
+    def test_s9_replace_aborts_if_staging_file_is_public(self):
+        profile = d.PROFILES['s9']
+        ftp = FakeFTP({'/index.html': (b'old', '644')})
+        with patch.object(d, 'check_public_file_blocked', side_effect=ValueError('public temp')):
+            with self.assertRaises(ValueError):
+                d.replace(ftp, '/index.html', self.root / 'index.html', '644', profile)
+        self.assertEqual(ftp.files['/index.html'], (b'old', '644'))
+        self.assertFalse(any('.cassette-deploy-' in path for path in ftp.files))
+
+    def test_s9_deploy_never_uploads_private_php_configs(self):
+        with tempfile.TemporaryDirectory() as temp:
+            events = []
+            profile = d.PROFILES['s9']
+            env = {'FTP_PROFILE': 's9', 'FTP_HOST': 's9.domain.by', 'FTP_DIR': '/',
+                   'FTP_TEST_IP': '93.84.119.244', 'FTP_USERNAME': 'test', 'FTP_PASSWORD': 'test',
+                   'FTP_ASSET_CLEANUP': 'true'}
+            def replace(ftp, dest, source, mode, selected_profile):
+                events.append((dest, mode))
+            def begin(*args):
+                events.append(('state', None))
+                return {'version': 1, 'entries': [], 'assets': {}}, set(), set()
+            with ExitStack() as stack:
+                stack.enter_context(patch.dict(os.environ, env))
+                stack.enter_context(patch.object(d.socket, 'getaddrinfo', return_value=[(None, None, None, None, ('93.84.119.244', 443))]))
+                stack.enter_context(patch.object(sys, 'argv', ['deploy-ftps.py', 'deploy', '--dist', str(self.root)]))
+                stack.enter_context(patch.object(d, 'FTP_TLS', return_value=MagicMock()))
+                stack.enter_context(patch.object(d, 'check_remote'))
+                stack.enter_context(patch.object(d, 'check_rename_probe'))
+                stack.enter_context(patch.object(d, 'check_state_visibility_probe'))
+                stack.enter_context(patch.object(d, 'ensure_parent'))
+                stack.enter_context(patch.object(d, 'replace', side_effect=replace))
+                stack.enter_context(patch.object(d, 'begin_asset_deploy', side_effect=begin))
+                stack.enter_context(patch.object(d, 'finish_asset_deploy'))
+                stack.enter_context(patch.object(d, 'check_public_query', side_effect=lambda source: events.append(('query', None))))
+                stack.enter_context(patch.object(d, 'check_public_cms'))
+                stack.enter_context(patch.object(d, 'check_public_route'))
+                stack.enter_context(patch.object(d, 'check_public_seo'))
+                stack.enter_context(patch.object(d, 'check_public_mail'))
+                self.assertEqual(d.main(), 0)
+            destinations = [event[0] for event in events if isinstance(event[0], str)]
+            self.assertNotIn('/' + d.CONFIG, destinations)
+            self.assertNotIn('/' + d.CMS_CONFIG, destinations)
+            self.assertIn('/' + d.CMS_QUERY_FILE, destinations)
 
 
 class AssetCleanupTests(unittest.TestCase):

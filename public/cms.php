@@ -23,16 +23,30 @@ function cmsReadJson(string $path): mixed {
     return json_decode($raw);
 }
 
-function cmsReadConfig(string $directory): object {
+function cmsReadConfig(string $directory, ?string $queryPath = null): object {
     $path = $directory . '/cassette-cms-config.json';
     if (is_link($path)) throw new RuntimeException('Invalid CMS configuration');
     $config = cmsReadJson($path);
     if (!is_object($config)
-        || !is_string($config->token ?? null) || !preg_match('/\A[\x21-\x7e]{1,2048}\z/', $config->token)
-        || !is_string($config->query ?? null) || $config->query === '') {
+        || !is_string($config->token ?? null) || !preg_match('/\A[\x21-\x7e]{1,2048}\z/', $config->token)) {
         throw new RuntimeException('Invalid CMS configuration');
     }
-    return $config;
+
+    // The query is public build data, so it can be updated by the static deploy
+    // account without granting that account access to the private CMS token.
+    // Fall back to the legacy private query for older deployments/rollback.
+    $queryPath ??= __DIR__ . '/cms-query.json';
+    if (is_link($queryPath)) throw new RuntimeException('Invalid CMS query');
+    if (is_file($queryPath)) {
+        $queryData = cmsReadJson($queryPath);
+        $query = is_object($queryData) ? ($queryData->query ?? null) : null;
+    } else {
+        $query = $config->query ?? null;
+    }
+    if (!is_string($query) || trim($query) === '') {
+        throw new RuntimeException('Invalid CMS query');
+    }
+    return (object) ['token' => $config->token, 'query' => $query];
 }
 
 function cmsReadCache(string $path, string $key): ?object {
@@ -97,8 +111,8 @@ function cmsFetch(object $config): object {
 
 // Return only the known public data; never expose config, upstream errors or paths.
 // A non-blocking lock lets concurrent requests use the last valid response.
-function cmsGet(string $directory, ?callable $fetch = null, ?int $clock = null): array {
-    $config = cmsReadConfig($directory);
+function cmsGet(string $directory, ?callable $fetch = null, ?int $clock = null, ?string $queryPath = null): array {
+    $config = cmsReadConfig($directory, $queryPath);
     $key = hash('sha256', $config->query . ':50');
     $path = $directory . '/cassette-cms-cache.json';
     $lockPath = $directory . '/cassette-cms-refresh.lock';
