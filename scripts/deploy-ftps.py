@@ -645,6 +645,11 @@ def main():
             print(f'WARNING: ASSET CLEANUP INCOMPLETE ({type(exc).__name__})', file=sys.stderr)
         return 0
     except Exception as exc:
+        reason = getattr(exc, 'reason', exc)
+        print('ERROR TYPE:', type(reason).__name__)
+        print('ERRNO:', getattr(reason, 'errno', None))
+        print('TLS VERIFY CODE:', getattr(reason, 'verify_code', None))
+        print('HTTP STATUS:', getattr(exc, 'code', None))
         # Server replies and environment values are deliberately not logged.
         code = str(exc)[:3]
         code = ' FTP ' + code if code.isdigit() else ''
