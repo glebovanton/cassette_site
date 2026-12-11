@@ -563,9 +563,13 @@ def main():
             require(cleanup in {'true', 'false'}, 'Invalid FTP_ASSET_CLEANUP')
         stage = 'FTPS connection and root checks'
         ftp = FTP_TLS(context=ssl.create_default_context(), timeout=60)
+        stage = 'FTPS TCP connection and greeting'
         ftp.connect(profile['host'], 21)
+        stage = 'FTPS TLS and authentication'
         ftp.login(user, password)
+        stage = 'FTPS data channel protection'
         ftp.prot_p()
+        stage = 'FTPS remote directory checks'
         check_remote(ftp, profile)
         print('FTPS ROOT CHECK: OK', flush=True)
         stage = 'atomic rename and staging privacy probe'
