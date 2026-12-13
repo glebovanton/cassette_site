@@ -46,6 +46,8 @@ If s9 preflight cannot prove that dotfile staging and a non-dotfile mode-0600 st
 
 The s9 deployment account cannot update the private mail/CMS config files. The provider-installed files must remain readable by PHP and outside the public document root. The public GraphQL query is updated by CI via `cms-query.json`; the DatoCMS token remains private. If the token, sender, recipient list or allowed origins change, coordinate a private-config update with hosting support (or arrange a separate, narrowly scoped private-config deployment mechanism). Do not copy private files into the public FTP root.
 
+For the Telegram notification flag, secrets, and safe rollout, see [Telegram delivery](telegram.md). GitHub variables do not update the s9 private runtime config; disable Telegram in the private PHP config directly.
+
 ## Rollback
 
 The `s2` profile remains in the deploy script for rollback. To return to s2, set `FTP_PROFILE=s2`; the workflow automatically resumes using the original `FTP_HOST`, `FTP_DIR`, `FTP_USERNAME` and `FTP_PASSWORD` values. Run `preflight` before any deploy. Do not remove the old s2 account, files or backups until the new server and DNS cutover are accepted.

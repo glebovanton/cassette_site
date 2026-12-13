@@ -63,18 +63,14 @@ jobs:
           node tests/analytics-smoke.mjs
           node tests/player-smoke.mjs
           php -l scripts/generate-mail-config.php
+          php -l tests/telegram-curl-stub.php
+          node tests/forms-smoke.mjs
           python3 tests/mail-smoke.py
+          python3 tests/mail-config-smoke.py
           python3 tests/ftps-deploy-smoke.py
           umask 077
           test_dir="$(mktemp -d)"
           trap 'rm -rf -- "$test_dir"' EXIT
-          cfg="$test_dir/cassette-mail-config.php"
-          MAIL_FROM='no-reply@cassette.by' MAIL_TO='one@example.com, two@example.com, one@example.com' php scripts/generate-mail-config.php "$cfg"
-          php -r '$c = require $argv[1]; exit(count($c["to"]) === 2 ? 0 : 1);' "$cfg"
-          before="$(sha256sum "$cfg")"
-          if MAIL_FROM='no-reply@cassette.by' MAIL_TO='invalid' php scripts/generate-mail-config.php "$cfg"; then exit 1; fi
-          test "$before" = "$(sha256sum "$cfg")"
-          test "$(stat -c '%a' "$cfg")" = 600
           cms_cfg="$test_dir/cassette-cms-config.json"
           DATOCMS_API_TOKEN='test-token-not-a-real-secret' node scripts/generate-cms-config.mjs "$cms_cfg"
           test "$(stat -c '%a' "$cms_cfg")" = 600
@@ -89,12 +85,28 @@ jobs:
           node scripts/fetch-cms.mjs
       - name: Build SPA
         run: npm run build
-      - name: Validate public build and scan for DatoCMS credential
+      - name: Validate public build and scan for credentials
         env:
           DATOCMS_API_TOKEN: ${{ secrets.DATOCMS_API_TOKEN || secrets.VUE_APP_CMS_DATOCMS_API_TOKEN }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           python3 scripts/deploy-ftps.py validate
           python3 scripts/check-build-secret.py
+      - name: Validate s9 Telegram inputs (private config remains host-managed)
+        if: vars.FTP_PROFILE == 's9'
+        env:
+          TELEGRAM_ENABLED: ${{ vars.TELEGRAM_ENABLED }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
+        run: |
+          umask 077
+          private_dir="$(mktemp -d "$RUNNER_TEMP/cassette-telegram.XXXXXXXX")"
+          trap 'rm -rf -- "$private_dir"' EXIT
+          # The s9 sender/recipients stay on the host. These placeholders are only
+          # used to validate the flag and secrets, not to send or upload anything.
+          MAIL_FROM='sender@example.invalid' MAIL_TO='receiver@example.invalid' php scripts/generate-mail-config.php "$private_dir/cassette-mail-config.php"
+          php -l "$private_dir/cassette-mail-config.php"
       - name: Pin cassette.by HTTP checks to the s9 staging IP
         if: vars.FTP_PROFILE == 's9' && github.ref == 'refs/heads/main' && ((github.event_name == 'push' && vars.FTP_AUTO_DEPLOY != 'false') || inputs.mode == 'preflight' || inputs.mode == 'deploy')
         env:
@@ -110,6 +122,9 @@ jobs:
         env:
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
+          TELEGRAM_ENABLED: ${{ vars.TELEGRAM_ENABLED }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           umask 077
           private_dir="$(mktemp -d "$RUNNER_TEMP/cassette-mail.XXXXXXXX")"
@@ -152,6 +167,9 @@ jobs:
           FTP_PASSWORD: ${{ secrets.FTP_PASSWORD }}
           MAIL_FROM: ${{ vars.MAIL_FROM }}
           MAIL_TO: ${{ secrets.MAIL_TO }}
+          TELEGRAM_ENABLED: ${{ vars.TELEGRAM_ENABLED }}
+          TELEGRAM_BOT_TOKEN: ${{ secrets.TELEGRAM_BOT_TOKEN }}
+          TELEGRAM_CHAT_ID: ${{ secrets.TELEGRAM_CHAT_ID }}
         run: |
           umask 077
           private_dir="$(mktemp -d "$RUNNER_TEMP/cassette-mail.XXXXXXXX")"

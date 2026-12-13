@@ -1,12 +1,10 @@
 <?php
 declare(strict_types=1);
 
-ini_set('display_errors', '0');
+namespace Cassette\Forms;
 
-// The real configuration and rate-limit state must live OUTSIDE the web root.
-header('Content-Type: application/json; charset=utf-8');
-header('Cache-Control: no-store');
-header('X-Content-Type-Options: nosniff');
+use RuntimeException;
+use Throwable;
 
 function respond(int $status, string $code): void {
     http_response_code($status);
@@ -68,6 +66,98 @@ function rateLimit(string $file, string $ip): bool {
     }
 }
 
+// Shared by the HTTP handler and CLI configuration generator. Never log values.
+function telegramConfig(array $config): array {
+    $token = $config['TELEGRAM_BOT_TOKEN'] ?? null;
+    $chatId = $config['TELEGRAM_CHAT_ID'] ?? null;
+    if (!is_string($token) || !preg_match('/\A[0-9]{5,20}:[A-Za-z0-9_-]{20,100}\z/', $token)
+        || (!is_string($chatId) && !is_int($chatId))
+        || !preg_match('/\A-[1-9][0-9]{0,15}\z/', (string) $chatId)) {
+        throw new RuntimeException('Invalid Telegram configuration');
+    }
+    // Negative numeric IDs only: group/supergroup, not a user or @username.
+    return ['bot_token' => $token, 'chat_id' => (string) $chatId];
+}
+
+function deliverMail(array $config, string $title, string $body): bool {
+    $from = $config['from'] ?? null;
+    $recipients = $config['to'] ?? null;
+    if (!validEmail($from) || !is_array($recipients) || !$recipients) return false;
+    foreach ($recipients as $recipient) {
+        if (!validEmail($recipient)) return false;
+    }
+    // Preserve the existing email format and configured headers.
+    $headers = [
+        'From' => $from,
+        'MIME-Version' => '1.0',
+        'Content-Type' => 'text/plain; charset=UTF-8',
+        'Content-Transfer-Encoding' => '8bit',
+    ];
+    $subject = '=?UTF-8?B?' . base64_encode($title) . '?=';
+    return @mail(implode(', ', $recipients), $subject, $body, $headers);
+}
+
+function deliverTelegram(array $config, string $title, string $body): bool {
+    if (!function_exists('curl_init')) return false;
+    $telegram = telegramConfig($config);
+    // Existing field limits keep the plain-text message below 4096 characters.
+    // One bounded request avoids partial multi-message deliveries and retries.
+    $curl = @curl_init('https://api.telegram.org/bot' . $telegram['bot_token'] . '/sendMessage');
+    if ($curl === false) return false;
+    try {
+        if (!@curl_setopt_array($curl, [
+            CURLOPT_POST => true,
+            CURLOPT_POSTFIELDS => json_encode([
+                'chat_id' => $telegram['chat_id'],
+                'text' => $title . "\n\n" . $body,
+                'link_preview_options' => ['is_disabled' => true],
+                'protect_content' => true,
+            ], JSON_THROW_ON_ERROR | JSON_UNESCAPED_UNICODE),
+            CURLOPT_HTTPHEADER => ['Content-Type: application/json'],
+            CURLOPT_RETURNTRANSFER => true,
+            CURLOPT_CONNECTTIMEOUT => 3,
+            CURLOPT_TIMEOUT => 8,
+            CURLOPT_FOLLOWLOCATION => false,
+            CURLOPT_SSL_VERIFYPEER => true,
+            CURLOPT_SSL_VERIFYHOST => 2,
+        ])) return false;
+        $raw = @curl_exec($curl);
+        $status = curl_getinfo($curl, CURLINFO_HTTP_CODE);
+        $response = is_string($raw) ? json_decode($raw, true) : null;
+        return $status === 200 && is_array($response) && ($response['ok'] ?? false) === true;
+    } finally {
+        // Never log URL, token, API response or customer fields.
+        unset($curl);
+    }
+}
+
+function deliver(array $config, string $title, string $body): bool {
+    $sent = false;
+    foreach (['mail', 'telegram'] as $channel) {
+        if ($channel === 'telegram' && ($config['TELEGRAM_ENABLED'] ?? false) !== true) continue;
+        try {
+            $ok = $channel === 'mail'
+                ? deliverMail($config, $title, $body)
+                : deliverTelegram($config, $title, $body);
+        } catch (Throwable $e) {
+            $ok = false;
+        }
+        if (!$ok) error_log('Cassette forms: ' . $channel . ' transport failed');
+        $sent = $sent || $ok;
+    }
+    // Success in either channel prevents needless duplicate form submissions.
+    return $sent;
+}
+
+// The CLI generator reuses the validation functions without handling a request.
+if (PHP_SAPI === 'cli') return;
+
+ini_set('display_errors', '0');
+// The real configuration and rate-limit state must live OUTSIDE the web root.
+header('Content-Type: application/json; charset=utf-8');
+header('Cache-Control: no-store');
+header('X-Content-Type-Options: nosniff');
+
 if (($_SERVER['REQUEST_METHOD'] ?? '') !== 'POST') {
     header('Allow: POST');
     respond(405, 'method_not_allowed');
@@ -94,13 +184,9 @@ try {
     if (!is_file($configPath) || !is_readable($configPath)) respond(503, 'mail_unavailable');
     $config = require $configPath;
     if (!is_array($config)) respond(503, 'mail_unavailable');
-    $from = $config['from'] ?? null;
-    $recipients = $config['to'] ?? null;
+    // Origin and spam protection are common prerequisites, not transports.
     $origins = $config['origins'] ?? null;
-    if (!validEmail($from) || !is_array($recipients) || !$recipients || !is_array($origins) || !$origins) respond(503, 'mail_unavailable');
-    foreach ($recipients as $recipient) {
-        if (!validEmail($recipient)) respond(503, 'mail_unavailable');
-    }
+    if (!is_array($origins) || !$origins) respond(503, 'mail_unavailable');
     $origin = $_SERVER['HTTP_ORIGIN'] ?? '';
     if ($origin !== '' && !in_array($origin, $origins, true)) respond(403, 'origin_not_allowed');
 
@@ -111,21 +197,12 @@ try {
         respond(429, 'rate_limited');
     }
 
-    // Only the configured sender and recipients are used in headers.
-    // All user content is plain text in the message body.
-    $headers = [
-        'From' => $from,
-        'MIME-Version' => '1.0',
-        'Content-Type' => 'text/plain; charset=UTF-8',
-        'Content-Transfer-Encoding' => '8bit',
-    ];
-    $subject = '=?UTF-8?B?' . base64_encode('Новая заявка с Cassette.by') . '?=';
+    // Build the validated content once, then attempt both channels independently.
+    $title = 'Новая заявка с Cassette.by';
     $body = "Phone: " . $phone;
     if ($name !== '') $body .= "\nName: " . $name;
     if ($message !== '') $body .= "\n\n" . $message;
-    if (!@mail(implode(', ', $recipients), $subject, $body, $headers)) {
-        respond(503, 'mail_unavailable');
-    }
+    if (!deliver($config, $title, $body)) respond(503, 'mail_unavailable');
     respond(200, 'accepted');
 } catch (Throwable $e) {
     // Never return exception messages, user input, paths, or configuration.
