@@ -3,8 +3,10 @@ import { readFileSync, readdirSync } from 'node:fs';
 import { join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import vm from 'node:vm';
+import './music-quiz.mjs';
 import { allPages, pagePath } from '../src/site/pages.js';
 import { renderService, renderSnapshot } from '../scripts/render-site.mjs';
+import { makePlan } from '../src/site/music-plan.js';
 import { selectedLanguage } from '../src/store/StoreCassette/getters.js';
 
 // Check the actual shared form and all localized static booking entry points.
@@ -32,9 +34,11 @@ for (const info of allPages()) {
 // Execute the actual Vue setup script with mock Vue/Quasar/Axios adapters.
 // This is an offline component logic test, not a browser or a real submission.
 const script = component.match(/<script setup>([\s\S]*?)<\/script>/)[1].replace(/^import .*;\s*$/gm, '');
-function harness(localeIndex, response) {
-  const posts = [], notices = [], leads = [];
+function harness(localeIndex, response, calculatorSummary = '') {
+  const posts = [], notices = [], leads = [], events = [];
   const state = vm.runInNewContext(`${script}\n;({ name, phone, message, submitting, onSubmit })`, {
+    defineProps: () => ({ calculatorSummary }),
+    defineEmits: () => (...args) => events.push(args),
     ref: (value) => ({ value }),
     computed: (fn) => ({ get value() { return fn(); } }),
     nextTick: async () => {},
@@ -47,7 +51,7 @@ function harness(localeIndex, response) {
   state.name.value = ' Test & Name ';
   state.phone.value = ' +375 (29) 000-00-00 ';
   state.message.value = ' Тэст / Тест + & <b> ';
-  return { state, posts, notices, leads };
+  return { state, posts, notices, leads, events };
 }
 for (const index of [0, 1]) {
   const ok = harness(index, async () => ({ data: { ok: true, code: 'accepted' } }));
@@ -62,12 +66,21 @@ for (const index of [0, 1]) {
   assert.equal(ok.notices[0].type, 'positive');
   assert.equal(ok.notices[0].message, index === 0 ? 'Отправлено' : 'Адпраўлена');
   assert.deepEqual(ok.leads, [[]], 'No customer data in analytics');
+  const locale = index === 0 ? 'ru' : 'be';
+  const { summary } = makePlan({ direction: 'guitar', goal: 'song', level: 'amateur', frequency: 2 }, locale, 3);
+  const quiz = harness(index, async () => ({ data: { ok: true } }), summary);
+  await quiz.state.onSubmit();
+  assert.equal(quiz.posts[0][0], '/sendmail.php');
+  assert.equal(quiz.posts[0][1].get('message'), summary + '\nТэст / Тест + & <b>');
+  assert.deepEqual(quiz.leads, [[]]);
+  assert.deepEqual(quiz.events, [['submitted']]);
   for (const status of [422, 429, 503]) {
     const fail = harness(index, async () => { throw { response: { status } }; });
     await fail.state.onSubmit();
     assert.equal(fail.posts.length, 1);
     assert.equal(fail.notices[0].type, 'negative');
     assert.equal(fail.leads.length, 0);
+    assert.deepEqual(fail.events, []);
     assert.equal(fail.state.phone.value, ' +375 (29) 000-00-00 ');
     assert.equal(fail.state.submitting.value, false);
   }

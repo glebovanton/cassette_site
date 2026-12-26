@@ -1,3 +1,4 @@
+import { questionsFor } from './music-questions.js';
 import site from './pages.json' with { type: 'json' };
 
 export { site };
@@ -23,6 +24,7 @@ export function pageInfo(id, locale = defaultLocale) {
     path,
     kind: page.kind,
     ...page[locale],
+    ...(page.kind === 'service' ? { faq: [...page[locale].faq, ...questionsFor(id, locale, {}).filter((_, index) => id !== 'choir' || index !== 3).map(([q, a]) => ({ q, a }))] } : {}),
     canonical: site.origin + pagePath(id, page.sharedCanonical ? defaultLocale : locale),
     noindex: Boolean(page.noindex),
     indexable: !page.noindex && (!page.sharedCanonical || locale === defaultLocale),
@@ -50,11 +52,17 @@ export function headTags(info) {
     ['meta', { property: 'og:description', content: info.description }],
     ['meta', { property: 'og:url', content: info.canonical }],
     ['meta', { property: 'og:locale', content: site.locales[info.locale].og }],
-    ['meta', { property: 'og:image', content: site.origin + site.socialImage }],
+    ['meta', { property: 'og:image', content: site.origin + (info.socialImage || site.socialImage) }],
+    ['meta', { property: 'og:image:width', content: '1200' }],
+    ['meta', { property: 'og:image:height', content: '630' }],
+    ['meta', { property: 'og:image:type', content: 'image/jpeg' }],
+    ['meta', { property: 'og:image:alt', content: info.h1 }],
+    ...localeCodes.filter(code => code !== info.locale && info.alternates.length).map(code => ['meta', { property: 'og:locale:alternate', content: site.locales[code].og }]),
+    ['meta', { name: 'twitter:image:alt', content: info.h1 }],
     ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
     ['meta', { name: 'twitter:title', content: info.title }],
     ['meta', { name: 'twitter:description', content: info.description }],
-    ['meta', { name: 'twitter:image', content: site.origin + site.socialImage }],
+    ['meta', { name: 'twitter:image', content: site.origin + (info.socialImage || site.socialImage) }],
   ];
   return tags;
 }
@@ -64,6 +72,7 @@ export function structuredData(info) {
     '@type': 'LocalBusiness',
     '@id': `${site.origin}/#studio`,
     name: site.brand,
+    alternateName: 'Cassette Studio',
     url: site.origin + '/',
     telephone: site.telephone,
     image: site.origin + site.socialImage,
@@ -83,8 +92,9 @@ export function structuredData(info) {
     inLanguage: info.locale,
     isPartOf: { '@id': `${site.origin}/#website` },
     about: { '@id': business['@id'] },
+    publisher: { '@id': business['@id'] },
   };
-  const graph = [business, { '@type': 'WebSite', '@id': `${site.origin}/#website`, url: site.origin + '/', name: site.brand }, webPage];
+  const graph = [business, { '@type': 'WebSite', '@id': `${site.origin}/#website`, url: site.origin + '/', name: site.brand, alternateName: 'Cassette Studio', publisher: { '@id': business['@id'] } }, webPage];
   if (info.kind === 'service') {
     const service = { '@type': 'Service', '@id': `${info.canonical}#service`, name: info.h1, description: info.description, provider: { '@id': business['@id'] }, areaServed: { '@type': 'City', name: site.postalAddress.addressLocality }, url: info.canonical };
     webPage.mainEntity = { '@id': service['@id'] };

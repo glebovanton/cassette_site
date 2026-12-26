@@ -54,7 +54,7 @@ function records(info, cms) {
     const img = safeImage(student.imgsrc?.url);
     return `<article class="cassette-static-article">${img ? `<img loading="lazy" decoding="async" src="${e(img)}" alt="${e(name)}">` : ''}<h2>${e(name)}</h2><p>${e(localValue(student._allDescriptionLocales, info.locale))}</p></article>`;
   }).join('');
-  if (info.id === 'feedback') return `<p><a href="https://g.co/kgs/PLv5uRS">Google</a> · <a href="https://yandex.by/maps/org/cassette/87092429214/reviews">${info.locale === 'ru' ? 'Яндекс' : 'Яндэкс'}</a></p>` + (cms.allFeedbacks || []).map((review) => `<article class="cassette-static-article"><h2>${e(review.name)}</h2><p>${e(review.description)}</p></article>`).join('');
+  if (info.id === 'feedback') return `<p><a href="https://g.co/kgs/PLv5uRS">Google</a> · <a href="https://yandex.by/maps/org/cassette_studio/87092429214/reviews/">${info.locale === 'ru' ? 'Яндекс' : 'Яндэкс'}</a></p>` + (cms.allFeedbacks || []).map((review) => `<article class="cassette-static-article"><h2>${e(review.name)}</h2><p>${e(review.description)}</p></article>`).join('');
   return '';
 }
 
@@ -100,6 +100,7 @@ ${header(info)}
 <p>${e(info.description)}</p>
 ${actionLinks(info.locale)}
 ${sections}
+<p><a href="${pagePath('home', info.locale)}">${info.locale === 'ru' ? 'Подобрать персональный план занятий' : 'Падабраць персанальны план заняткаў'}</a> · <a href="${pagePath('home', info.locale)}?info=1">${e(language.prices)}</a></p>
 <section><h2>${e(language.questions)}</h2>${questions}</section>
 ${address(info.locale)}
 <section><h2>${e(language.more)}</h2>${serviceLinks(info.locale, info.id)}</section>
@@ -127,9 +128,18 @@ export function renderLlms(pages) {
   return [
     `# ${site.brand} — музычная студыя ў Мінску / музыкальная студия в Минске`,
     '',
-    '> Музыкальное обучение в Минске: хор, вокал и гитара. Сайт на белорусском и русском языках. Актуальные условия и стоимость уточняйте на сайте или у студии.',
+    '> Музыкальное обучение в Минске: вокал, гитара, фортепиано, укулеле, скрипка, хор, вокальный ансамбль и UKU BAND. На главной странице — подбор направления, персонального плана и калькулятор ориентировочной стоимости. Сайт на белорусском и русском языках. Актуальные условия и стоимость уточняйте на сайте или у студии.',
+    '',
+    `Контакты: ${site.phoneLabel}.`,
     '',
     ...sections.flatMap((section) => [section, '']),
+    '## Частые вопросы / Частыя пытанні',
+    '',
+    ...pages.filter(page => page.kind === 'service' && page.indexable).flatMap(page => [
+      `### ${page.h1}`,
+      ...page.faq.map(({ q, a }) => `- ${q} — ${a}`),
+      '',
+    ]),
   ].join('\n');
 }
 
