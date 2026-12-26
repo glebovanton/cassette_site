@@ -4,6 +4,8 @@ import axios from 'axios';
 import { useQuasar } from 'quasar';
 import { useStore } from 'vuex';
 
+const props = defineProps({ calculatorSummary: { type: String, default: '' } });
+const emit = defineEmits(['submitted']);
 const store = useStore();
 const selectedLanguage = computed(() => store.getters['StoreCassette/selectedLanguage']);
 const name = ref(null);
@@ -32,7 +34,7 @@ const onSubmit = async () => {
   const payload = {
     name: String(name.value ?? '').trim(),
     phone: String(phone.value ?? '').trim(),
-    message: String(message.value ?? '').trim(),
+    message: [props.calculatorSummary, String(message.value ?? '').trim()].filter(Boolean).join('\n'),
   };
   const isRu = selectedLanguage.value === 'Ru';
   if (!validPhone(payload.phone)) {
@@ -68,6 +70,7 @@ const onSubmit = async () => {
   await nextTick();
   cassetteForm.value?.resetValidation();
   phoneField.value?.focus();
+  emit('submitted');
   $q.notify({ type: 'positive', message: isRu ? 'Отправлено' : 'Адпраўлена' });
 };
 </script>
@@ -106,7 +109,7 @@ const onSubmit = async () => {
       <q-input
         dark
         v-model="message"
-        maxlength="3000"
+        :maxlength="Math.max(0, 3000 - (props.calculatorSummary ? props.calculatorSummary.length + 1 : 0))"
         :label="selectedLanguage === 'Ru' ? 'Сообщение' : 'Паведамленне'"
         type="textarea"
       />

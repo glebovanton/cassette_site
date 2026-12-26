@@ -11,6 +11,7 @@ import {
 import { useStore } from 'vuex';
 import { useRoute } from 'vue-router';
 import { site, pageInfo, serviceIds, pagePath } from 'src/site/pages.js';
+import MusicQuiz from '../components/MusicQuiz.vue';
 import OfertaBanner from '../components/OfertaBanner.vue';
 import { debounce } from 'quasar';
 
@@ -34,11 +35,18 @@ const infoVisited = ref(false);
 const contactsVisited = ref(false);
 const pendingContact = ref(false);
 const pendingPrices = ref(false);
+const quizSection = ref(null);
+const quizVisible = computed(() => isSmallScreen.value || (!isInfoOpened.value && !isContactsOpened.value));
 
 const selectedLanguage = computed(() => store.getters['StoreCassette/selectedLanguage']);
 const locale = computed(() => selectedLanguage.value === 'Ru' ? 'ru' : 'be');
 const seo = computed(() => pageInfo('home', locale.value));
 const language = computed(() => site.locales[locale.value]);
+
+// A desktop panel can be closed while scrolled deep inside it.
+watch(quizVisible, (visible) => {
+  if (visible && !isSmallScreen.value) window.scrollTo(0, 0);
+}, { flush: 'post' });
 
 const toggleInfo = () => {
   isInfoOpened.value = !isInfoOpened.value;
@@ -64,6 +72,7 @@ const focusContact = () => {
   pendingContact.value = false;
   const el = root.querySelector('input, textarea');
   if (isSmallScreen.value) root.scrollIntoView({ block: 'start' });
+  else window.scrollTo(0, 0);
   el?.focus({ preventScroll: true });
 };
 const showPrices = async () => {
@@ -118,7 +127,7 @@ watch(isOfertaOpened, (value) => {
         }"
         ref="splitlayout"
       >
-        <div class="intro">
+        <div class="intro" :class="{ 'with-quiz': quizVisible }">
           <div class="side side-left">
             <div class="call-to-action about">
               <button type="button" class="panel-toggle" :aria-expanded="isInfoOpened" aria-controls="cassette-info" @click="toggleInfo">
@@ -185,19 +194,19 @@ watch(isOfertaOpened, (value) => {
                 <p class="col-lg-10 col-sm-12 align-center cloud thin">{{ language.tagline }}</p>
                 <div class="clearfix"></div>
                 <section class="margin-top-xs-20">
-                  <div class="notify-btn main-menu">
+                  <div class="hero-actions">
                     <a
-                      class="btn btn-default md-trigger left"
+                      class="hero-action"
                       :href="`tel:${site.telephone}`"
                       ><span class="button-label">
                         <template v-if="selectedLanguage === 'Ru'"
-                          >позвонить</template
+                          >Позвонить</template
                         >
-                        <template v-else>патэлефанаваць</template>
+                        <template v-else>Патэлефанаваць</template>
                       </span>
                       <span class="mask"></span
                     ></a>
-                    <button type="button" class="btn btn-default md-trigger left" @click="makeDebouncedAppointment" aria-controls="cassette-contacts"
+                    <button type="button" class="hero-action" @click="makeDebouncedAppointment" aria-controls="cassette-contacts"
                       ><span class="button-label">
                         <template v-if="selectedLanguage === 'Ru'"
                           >Записаться</template
@@ -206,6 +215,7 @@ watch(isOfertaOpened, (value) => {
                       </span>
                       <span class="mask"></span
                     ></button>
+                    <button type="button" class="hero-action" @click="showPrices" aria-controls="cassette-info">{{ selectedLanguage === 'Ru' ? 'Рассчитать стоимость занятий' : 'Разлічыць кошт заняткаў' }}</button>
                   </div>
                 </section>
                 <nav class="cassette-service-nav" :aria-label="language.directions">
@@ -264,6 +274,9 @@ watch(isOfertaOpened, (value) => {
             </div>
             <div class="side-right-overlay"></div>
           </div>
+          <section v-show="quizVisible" id="music-quiz" ref="quizSection" tabindex="-1" aria-labelledby="music-quiz-title">
+            <MusicQuiz :locale="locale" />
+          </section>
         </div>
         <PageLeft
           v-if="isSmallScreen || infoVisited"
@@ -1899,5 +1912,112 @@ p.tagline,
   #parallax_it {
     width: 270px;
   }
+}
+</style>
+
+<style lang="scss" scoped>
+
+.hero-actions {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-auto-rows: 1fr;
+  gap: 8px;
+  width: 100%;
+  max-width: 36rem;
+  margin: 0 0 12px;
+  .hero-action {
+    &:last-child { grid-column: 1 / -1; }
+    box-sizing: border-box;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    min-width: 0;
+    min-height: 48px;
+    padding: 8px;
+    border: 1px solid #fff;
+    color: #fff;
+    background: rgba(0, 0, 0, .28);
+    font: 400 14px/1.3 Roboto, sans-serif;
+    text-align: center;
+    text-decoration: none;
+    overflow-wrap: anywhere;
+    cursor: pointer;
+    .button-label { font: inherit; }
+    &:hover { background: rgba(255, 255, 255, .16); }
+    &:focus-visible { outline: 2px solid #e6b77d; outline-offset: 3px; }
+  }
+}
+
+// With both desktop panels closed the intro and quiz share a single canvas.
+// Opening a panel restores the original fixed, animated split view.
+.with-quiz {
+  --home-inset: max(40px, calc(25vw - 288px));
+  --quiz-column: max(440px, 50vw - var(--home-inset) * 2);
+  position: relative;
+  isolation: isolate;
+  min-height: 100vh;
+  padding-bottom: 132px;
+  background: #100e0e;
+  &::before {
+    content: '';
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    background:
+      linear-gradient(90deg, transparent 0%, #11090336 31%, #100e0ede 80%),
+      linear-gradient(180deg, #1b0b0480, #1f100abf 44%, #130906a3 61%, #190b0426 78%, #0c0a0bea),
+      var(--cassette-hero) 25% center / cover no-repeat;
+  }
+  .side-left-overlay, .side-right-overlay { display: none; }
+  .side { background: transparent; }
+  .side-left { position: absolute; height: auto; }
+  .intro-text .header1 { text-transform: none; text-wrap: balance; max-width: 100%; }
+  .side.side-right {
+    position: static;
+    height: auto;
+    min-height: 0;
+    margin-left: auto;
+    transform: none;
+    .main-content { padding-inline: var(--home-inset); }
+    .social-wrapper {
+      inset: auto 0 40px;
+      width: min(100% - 48px, 510px);
+      footer { justify-content: center; text-align: center; }
+    }
+  }
+}
+#music-quiz {
+  position: relative;
+  width: calc(100% - var(--home-inset) * 2);
+  margin: 24px auto 0;
+  scroll-margin-top: 22px;
+}
+:global(.notranslate:has(.with-quiz) > .toggle-language) { position: absolute; }
+@media (max-width: 1024px) {
+  .with-quiz {
+    --home-inset: clamp(16px, 4vw, 40px);
+    --quiz-column: 440px;
+    &::before {
+      background:
+        linear-gradient(180deg, #150b078c, #150b07bf 48%, #100e0efd 100%),
+        var(--cassette-hero) 27% top / auto 100% no-repeat;
+    }
+    .side.side-right .main-content {
+      max-width: calc(var(--quiz-column) + var(--home-inset) * 2);
+      margin-right: 0;
+    }
+  }
+}
+@media (max-width: 950px) {
+  .with-quiz { --quiz-column: 420px; }
+}
+@media (max-width: 779px) {
+  .with-quiz {
+    --quiz-column: 555px;
+    .side.side-right .main-content { margin-inline: auto; }
+  }
+}
+@media (max-width: 360px) {
+  .hero-actions .hero-action { font-size: 13px; padding-inline: 4px; }
 }
 </style>

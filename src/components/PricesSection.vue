@@ -4,6 +4,7 @@ import {
   toRefs,
 } from 'vue';
 import { useStore } from 'vuex';
+import MusicCalculator from './MusicCalculator.vue';
 
 const store = useStore();
 const props = defineProps({
@@ -36,6 +37,7 @@ const prices = computed(() => (
         <h2 class="header3">
           {{ selectedLanguage === "Ru" ? "Стоимость занятий" : "Кошт заняткаў" }}
         </h2>
+        <MusicCalculator />
         <div
           v-for="(priceSection, index) in prices"
           :key="`priceSection-${index}`"
