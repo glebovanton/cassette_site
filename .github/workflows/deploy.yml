@@ -62,6 +62,7 @@ jobs:
           node tests/history-routes-smoke.mjs
           node tests/analytics-smoke.mjs
           node tests/player-smoke.mjs
+          node tests/icons-smoke.mjs
           php -l scripts/generate-mail-config.php
           php -l tests/telegram-curl-stub.php
           node tests/forms-smoke.mjs

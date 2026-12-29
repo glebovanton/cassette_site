@@ -48,7 +48,7 @@ for (const url of [hostile, 'https://www.datocms-assets.com/other/image.jpg', `$
 const dir = await mkdtemp(join(tmpdir(), 'cassette-routes-'));
 try {
   await mkdir(join(dir, 'assets'));
-  const entry = '<!doctype html><html data-cassette-spa lang=be translate=no><head><title>Old title</title><meta name=description content="Old"><link rel=preload data-cassette-hero-preload href=/media/hero.webp><link href=/icons/favicon.ico rel=icon><link rel="stylesheet" href="/css/cassette-banner.css"><script defer src="/js/cassette-analytics.js"></script><script type=module src="/assets/index.js"></script></head><body><div id="cassette-banners" class="cassette-banner-stack"></div><div id=q-app></div></body></html>';
+  const entry = '<!doctype html><html data-cassette-spa lang=be translate=no><head><title>Old title</title><meta name=description content="Old"><link rel=preload data-cassette-hero-preload href=/media/hero.webp><link href=/favicon.ico rel=icon><link rel="stylesheet" href="/css/cassette-banner.css"><script defer src="/js/cassette-analytics.js"></script><script type=module src="/assets/index.js"></script></head><body><div id="cassette-banners" class="cassette-banner-stack"></div><div id=q-app></div></body></html>';
   await writeFile(join(dir, 'index.html'), entry);
   const requested = [];
   const mapping = await prepareCmsMedia(dir, cms, async (url, opts) => {

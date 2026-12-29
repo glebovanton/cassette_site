@@ -64,5 +64,14 @@ if __name__ == '__main__':
             results.append(dict(path=path, status=status, content_type=headers.get('Content-Type'), errors=[] if status == 200 and data else ['empty/non-200']))
         except Exception as exc:
             results.append(dict(path=path, errors=[str(exc)]))
+    for asset in sorted((Path(__file__).resolve().parents[1] / 'public/media/icons').glob('*')):
+        path = '/media/icons/' + asset.name
+        try:
+            status, final, headers, data = get(ORIGIN + path, 'Mozilla/5.0')
+            expected = {'.png': 'image/png', '.svg': 'image/svg+xml'}[asset.suffix]
+            errors = [] if status == 200 and final == ORIGIN + path and headers.get_content_type() == expected and data else ['invalid icon response']
+            results.append(dict(path=path, status=status, errors=errors))
+        except Exception as exc:
+            results.append(dict(path=path, errors=[str(exc)]))
     print(json.dumps(results, ensure_ascii=False, indent=2))
     raise SystemExit(any(r['errors'] for r in results))
