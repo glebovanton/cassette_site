@@ -14,7 +14,7 @@ for (const info of allPages()) {
     assert.ok(info.faq.length >= 6);
     const html = renderService(info);
     assert.ok(!html.includes('undefined BYN'));
-    assert.equal((html.match(/<h3>/g) || []).length, info.faq.length);
+    assert.equal((html.match(/<h3>[^<]/g) || []).length, info.faq.length);
   }
 }
 console.log('SOCIAL / FAQ SEO: OK');

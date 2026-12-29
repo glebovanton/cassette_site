@@ -1,4 +1,4 @@
-import { site, pagePath, localeCodes, serviceIds, headTags, structuredData } from '../src/site/pages.js';
+import { site, pagePath, localeCodes, serviceIds, articleIds, headTags, structuredData } from '../src/site/pages.js';
 
 export function escapeHtml(value) {
   return String(value ?? '').replace(/[&<>"']/g, (char) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[char]));
@@ -15,7 +15,7 @@ function languageLinks(info) {
   return `<nav class="cassette-static-language" aria-label="${e(site.locales[info.locale].language)}">${localeCodes.map((code) => `<a href="${pagePath(info.id, code)}" lang="${code}" hreflang="${code}"${code === info.locale ? ' aria-current="page"' : ''}>${e(site.locales[code].label)}</a>`).join('')}</nav>`;
 }
 function serviceLinks(locale, current) {
-  return `<nav class="cassette-service-nav" aria-label="${e(site.locales[locale].directions)}">${serviceIds.filter((id) => id !== current).map((id) => `<a href="${pagePath(id, locale)}">${e(site.pages[id][locale].label)}</a>`).join('')}</nav>`;
+  return `<nav class="cassette-service-nav" aria-label="${e(site.locales[locale].directions)}">${serviceIds.filter((id) => id !== current).map((id) => `<a href="${pagePath(id, locale)}">${e(site.pages[id][locale].label)}</a>`).join('')}<a href="${pagePath('blog', locale)}">Блог</a></nav>`;
 }
 function logo(className = '') {
   return `<img class="${className}" src="${site.logo}" width="405" height="379" alt="${e(site.brand)}" decoding="async">`;
@@ -71,10 +71,14 @@ export function renderSnapshot(info, cms = {}) {
 
 // Fully static service pages. No Vue runtime or API requests are required to
 // read the service, choose a language, call the studio or navigate to booking.
+function articleLinks(locale, service) {
+  const ids = articleIds.filter(id => !service || site.pages[id].service === service);
+  return ids.length ? `<section><h2>${locale === 'ru' ? 'Полезные статьи' : 'Карысныя артыкулы'}</h2>${ids.map(id => `<article><h3><a href="${pagePath(id, locale)}">${e(site.pages[id][locale].h1)}</a></h3><p>${e(site.pages[id][locale].description)}</p></article>`).join('')}</section>` : '';
+}
 export function renderService(info) {
   const language = site.locales[info.locale];
-  const sections = info.sections.map(({ heading, text }) => `<section class="cassette-static-section"><h2>${e(heading)}</h2><p>${e(text)}</p></section>`).join('');
-  const questions = info.faq.map(({ q, a }) => `<section><h3>${e(q)}</h3><p>${e(a)}</p></section>`).join('');
+  const sections = (info.sections || []).map(({ heading, text }) => `<section class="cassette-static-section"><h2>${e(heading)}</h2><p>${e(text)}</p></section>`).join('');
+  const questions = (info.faq || []).map(({ q, a }) => `<section><h3>${e(q)}</h3><p>${e(a)}</p></section>`).join('');
   return `<!doctype html>
 <html lang="${info.locale}" translate="no" class="notranslate">
 <head>
@@ -100,8 +104,11 @@ ${header(info)}
 <p>${e(info.description)}</p>
 ${actionLinks(info.locale)}
 ${sections}
+${info.kind === 'blog' ? articleLinks(info.locale) : ''}
+${info.kind === 'article' ? `<p><a href="${pagePath(info.service, info.locale)}">${e(site.pages[info.service][info.locale].h1)}</a></p><p><a href="${pagePath('blog', info.locale)}">${e(site.pages.blog[info.locale].h1)}</a></p>` : ''}
+${info.kind === 'service' ? articleLinks(info.locale, info.id) : ''}
 <p><a href="${pagePath('home', info.locale)}">${info.locale === 'ru' ? 'Подобрать персональный план занятий' : 'Падабраць персанальны план заняткаў'}</a> · <a href="${pagePath('home', info.locale)}?info=1">${e(language.prices)}</a></p>
-<section><h2>${e(language.questions)}</h2>${questions}</section>
+${questions ? `<section><h2>${e(language.questions)}</h2>${questions}</section>` : ''}
 ${address(info.locale)}
 <section><h2>${e(language.more)}</h2>${serviceLinks(info.locale, info.id)}</section>
 ${footer(info.locale)}

@@ -220,6 +220,7 @@ watch(isOfertaOpened, (value) => {
                 </section>
                 <nav class="cassette-service-nav" :aria-label="language.directions">
                   <a v-for="id in serviceIds" :key="id" :href="pagePath(id, locale)">{{ site.pages[id][locale].label }}</a>
+                  <a :href="pagePath('blog', locale)">Блог</a>
                 </nav>
                 <div class="clearfix"></div>
               </section>
