@@ -1,5 +1,5 @@
-export const loadingPlaceholder = '/icons/loading-placeholder.svg';
-export const defaultThumbnail = '/icons/default-thumbnail.png';
+export const loadingPlaceholder = '/media/icons/loading-placeholder.svg';
+export const defaultThumbnail = '/media/icons/default-thumbnail.png';
 export const HOMEPAGE_QUERY = `query MyQuery($limit: IntType) {
   allServices(first: $limit) {
     _allNameLocales {

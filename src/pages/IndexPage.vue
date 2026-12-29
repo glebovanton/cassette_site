@@ -11,6 +11,8 @@ import {
 import { useStore } from 'vuex';
 import { useRoute } from 'vue-router';
 import { site, pageInfo, serviceIds, pagePath } from 'src/site/pages.js';
+import SocialIcon from '../components/SocialIcon.vue';
+import { homeSocials } from '../site/socials.js';
 import MusicQuiz from '../components/MusicQuiz.vue';
 import OfertaBanner from '../components/OfertaBanner.vue';
 import { debounce } from 'quasar';
@@ -228,45 +230,10 @@ watch(isOfertaOpened, (value) => {
             <div class="container-fluid pad-zero social-wrapper">
               <footer class="copyright-text margin-sm-30 margin-top-xs-0">
                 <ul class="social-icons animated fadeInLeft">
-                  <li>
-                    <a
-                      href="https://www.facebook.com/Studio-Cassette-111576523718276/"
-                      aria-label="Facebook"
-                      class="social-icon"
-                    >
-                      <i class="fab fa-facebook-f"></i>
-                      <i class="fab fa-facebook-f"> </i>
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="https://vk.com/studio.cassette"
-                      aria-label="VK"
-                      class="social-icon"
-                    >
-                      <i class="fab fa-vk"></i>
-                      <i class="fab fa-vk"></i>
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      href="https://www.instagram.com/studio.cassette/"
-                      aria-label="Instagram"
-                      class="social-icon"
-                    >
-                      <i class="fab fa-instagram"></i>
-                      <i class="fab fa-instagram"></i>
-                    </a>
-                  </li>
-                  <li>
-                    <a
-                      title="@SvetaMolokova"
-                      href="https://t.me/+375291777085"
-                      aria-label="Telegram"
-                      class="social-icon"
-                    >
-                      <i class="fab fa-telegram-plane"></i>
-                      <i class="fab fa-telegram-plane"></i>
+                  <li v-for="social in homeSocials" :key="social.id">
+                    <a :href="social.href" :aria-label="social.label" class="social-icon">
+                      <SocialIcon :name="social.id" />
+                      <SocialIcon :name="social.id" />
                     </a>
                   </li>
                 </ul>
@@ -643,41 +610,28 @@ p.tagline,
         line-height: 25px;
       }
     }
-    .fab {
+    .cassette-social-icon {
       transition: all 0.3s ease-in-out;
     }
   }
 }
-.social-icons .social-icon .fab {
+.social-icons .social-icon .cassette-social-icon {
   position: absolute;
   top: 0;
   left: 0;
   margin: auto;
   transform: translateY(50%);
   transition: all 0.3s ease-in-out;
-  & + .fab {
+  & + .cassette-social-icon {
     transform: translateY(200px);
   }
 }
-.social-icons .social-icon:hover .fab {
+.social-icons .social-icon:hover .cassette-social-icon {
   transform: translateY(-200px);
-  & + .fab {
+  & + .cassette-social-icon {
     transform: translateY(50%);
   }
 }
-.social-icons .social-icon:hover i.fa-facebook {
-  color: #3b5998;
-}
-.social-icons .social-icon:hover i.fa-twitter {
-  color: #00aced;
-}
-.social-icons .social-icon:hover i.fa-linkedin {
-  color: #007bb6;
-}
-.social-icons .social-icon:hover i.fa-behance {
-  color: #1769ff;
-}
-
 .side-right {
   color: #fff;
   right: 0;

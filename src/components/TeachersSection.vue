@@ -2,6 +2,7 @@
 import {
   computed,
 } from 'vue';
+import SocialIcon from './SocialIcon.vue';
 import { useStore } from 'vuex';
 
 const store = useStore();
@@ -57,24 +58,20 @@ const teachers = computed(() => (
             </p>
             <ul class="team-social">
               <li v-if="teacher.facebook">
-                <a :href="teacher.facebook" target="_blank"
-                ><i class="fab fa-facebook-f"></i
-                ></a>
+                <a :href="teacher.facebook" target="_blank" rel="noopener noreferrer" aria-label="Facebook"
+                ><SocialIcon name="facebook" /></a>
               </li>
               <li v-if="teacher.vk">
-                <a :href="teacher.vk" target="_blank"
-                ><i class="fab fa-vk"></i
-                ></a>
+                <a :href="teacher.vk" target="_blank" rel="noopener noreferrer" aria-label="VK"
+                ><SocialIcon name="vk" /></a>
               </li>
               <li v-if="teacher.instagram">
-                <a :href="teacher.instagram" target="_blank"
-                ><i class="fab fa-instagram"></i
-                ></a>
+                <a :href="teacher.instagram" target="_blank" rel="noopener noreferrer" aria-label="Instagram"
+                ><SocialIcon name="instagram" /></a>
               </li>
               <li v-if="teacher.telegram">
-                <a :href="teacher.telegram" target="_blank"
-                ><i class="fab fa-telegram-plane"></i
-                ></a>
+                <a :href="teacher.telegram" target="_blank" rel="noopener noreferrer" aria-label="Telegram"
+                ><SocialIcon name="telegram" /></a>
               </li>
             </ul>
           </div>

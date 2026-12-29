@@ -1,39 +1,6 @@
-<script>
-export default {
-  name: 'CustomFooter',
-  data() {
-    return {
-      leftDrawerOpen: false,
-      socials: [
-        {
-          link: 'https://www.instagram.com/studio.cassette/',
-          icon: 'fab fa-instagram',
-          target: '_blank',
-        },
-        {
-          link: 'https://vk.com/studio.cassette',
-          icon: 'fab fa-vk',
-          target: '_blank',
-        },
-        {
-          link: 'https://www.facebook.com/Studio-Cassette-111576523718276/',
-          icon: 'fab fa-facebook-square',
-          target: '_blank',
-        },
-        {
-          link: 'viber://chat?number=+375291777085',
-          icon: 'fab fa-viber',
-          target: '_blank',
-        },
-        {
-          link: 'https://t.me/+375291777085',
-          icon: 'fab fa-telegram',
-          target: '_blank',
-        },
-      ],
-    };
-  },
-};
+<script setup>
+import SocialIcon from './SocialIcon.vue';
+import { socials } from '../site/socials.js';
 </script>
 
 <template>
@@ -49,10 +16,12 @@ export default {
         v-for="(social, index) in socials"
         :key="`social-${index}`"
         class="social-icon"
-        :href="social.link"
-        :target="social.target"
+        :href="social.href"
+        target="_blank"
+        rel="noopener noreferrer"
+        :aria-label="social.label"
       >
-        <q-icon color="white" :name="social.icon" />
+        <SocialIcon :name="social.id" />
       </a>
     </q-tabs>
     <p class="text-caption text-weight-thin float-right on-left">
