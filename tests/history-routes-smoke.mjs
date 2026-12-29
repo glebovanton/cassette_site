@@ -4,7 +4,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { createRouteEntries } from '../scripts/create-route-entries.mjs';
 import { legacyHistoryTarget } from '../src/router/history-compat.js';
-import { site, allPages, pagePath, pageInfo, localeCodes, serviceIds } from '../src/site/pages.js';
+import { site, allPages, pagePath, pageInfo, localeCodes, serviceIds, articleIds } from '../src/site/pages.js';
 import { safeJson } from '../scripts/render-site.mjs';
 import { optimizedUrl, prepareCmsMedia } from '../scripts/prepare-cms-media.mjs';
 import { localizeCmsImages } from '../src/site/cms-media.js';
@@ -100,7 +100,7 @@ try {
     assert.equal((html.match(/src="\/js\/cassette-analytics\.js"/g) || []).length, 1, info.path);
     assert.equal((html.match(/href="\/css\/cassette-banner\.css"/g) || []).length, 1, info.path);
     assert.equal((html.match(/id="cassette-banners"/g) || []).length, 1, info.path);
-    assert.equal(html.includes('data-cassette-spa'), info.kind !== 'service', info.path);
+    assert.equal(html.includes('data-cassette-spa'), info.kind === 'spa', info.path);
     assert.ok(html.includes(`<title>${info.title}</title>`), info.path);
     assert.equal((html.match(/<meta[^>]+name="description"/g) || []).length, 1, info.path);
     assert.equal((html.match(/<h1>/g) || []).length, 1, info.path);
@@ -115,10 +115,14 @@ try {
     const schema = JSON.parse(html.match(/<script type="application\/ld\+json" data-cassette-seo>(.*?)<\/script>/s)[1]);
     assert.ok(schema['@graph'].some((node) => node['@type'] === 'LocalBusiness'));
     for (const code of localeCodes) assert.ok(html.includes(`href="${pagePath(info.id, code)}"`));
-    if (info.kind === 'service') {
+    if (info.kind !== 'spa') {
       assert.ok(!html.includes('/assets/index.js'), info.path);
       assert.ok(!html.includes('id=q-app'), info.path);
-      assert.ok(schema['@graph'].some((node) => node['@type'] === 'Service'));
+      if (info.kind === 'service') assert.ok(schema['@graph'].some((node) => node['@type'] === 'Service'));
+      if (info.kind === 'article') {
+        assert.ok(schema['@graph'].some(node => node['@type'] === 'Article'));
+        assert.ok(html.includes(`href="${pagePath(info.service, info.locale)}"`));
+      }
       assert.ok(html.includes(`href="${pagePath('home', info.locale)}?contact=1"`));
       assert.ok(html.includes(`href="${pagePath('home', info.locale)}?info=1"`));
     } else {
@@ -126,6 +130,9 @@ try {
       assert.ok(html.includes('cassette:snapshot:start'), info.path);
       assert.equal(html.includes('hero.webp'), info.id === 'home', info.path);
     }
+    assert.ok(html.includes(`href="${pagePath('blog', info.locale)}"`));
+    if (info.kind === 'blog') for (const id of articleIds) assert.ok(html.includes(`href="${pagePath(id, info.locale)}"`));
+    if (info.kind === 'service') for (const id of articleIds.filter(id => site.pages[id].service === info.id)) assert.ok(html.includes(`href="${pagePath(id, info.locale)}"`));
     if (info.id === 'home') for (const id of serviceIds) assert.ok(html.includes(`href="${pagePath(id, info.locale)}"`));
     if (info.id === 'students' && info.locale === 'ru') assert.ok(html.includes('&lt;Имя&gt;'));
     if (info.id === 'feedback') assert.ok(html.includes('&lt;script&gt;bad&lt;/script&gt;'));

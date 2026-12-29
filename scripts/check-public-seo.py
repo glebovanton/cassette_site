@@ -10,7 +10,7 @@ from pathlib import Path
 
 SITE = json.loads((Path(__file__).resolve().parents[1] / 'src/site/pages.json').read_text(encoding='utf-8'))
 PATHS = [f"{language['prefix']}/{page['slug'] + '/' if page['slug'] else ''}"
-         for page in SITE['pages'].values() if page['kind'] == 'service' or page is SITE['pages']['home']
+         for page in SITE['pages'].values() if page['kind'] in ('service', 'blog', 'article') or page is SITE['pages']['home']
          for language in SITE['locales'].values()]
 AGENTS = ['Mozilla/5.0', 'Googlebot', 'YandexBot', 'facebookexternalhit/1.1', 'Twitterbot', 'OAI-SearchBot', 'TelegramBot']
 

@@ -27,7 +27,7 @@ function scan(dir) {
 scan(fileURLToPath(new URL('../src', import.meta.url)));
 assert.deepEqual(formFiles.sort(), ['CassetteForm.vue'], 'New forms must be included in delivery tests');
 for (const info of allPages()) {
-  const html = info.kind === 'service' ? renderService(info) : renderSnapshot(info);
+  const html = info.kind === 'spa' ? renderSnapshot(info) : renderService(info);
   assert.ok(html.includes(`href="${pagePath('home', info.locale)}?contact=1"`), info.path);
 }
 

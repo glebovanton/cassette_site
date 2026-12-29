@@ -43,7 +43,7 @@ export async function createRouteEntries(dist = resolve('dist/spa'), options = {
   for (const info of pages.filter((page) => page.path !== '/')) {
     const dir = join(dist, info.path.slice(1, -1));
     await mkdir(dir, { recursive: true });
-    const html = info.kind === 'service' ? renderService(info) : renderSpa(root, info, localized, mapping);
+    const html = info.kind === 'spa' ? renderSpa(root, info, localized, mapping) : renderService(info);
     checkResources(html);
     await writeFile(join(dir, 'index.html'), html);
   }

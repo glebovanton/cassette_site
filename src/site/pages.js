@@ -5,6 +5,7 @@ export { site };
 export const localeCodes = Object.keys(site.locales);
 export const pageIds = Object.keys(site.pages);
 export const serviceIds = pageIds.filter((id) => site.pages[id].kind === 'service');
+export const articleIds = pageIds.filter((id) => site.pages[id].kind === 'article');
 export const spaIds = pageIds.filter((id) => site.pages[id].kind === 'spa');
 export const defaultLocale = 'be';
 
@@ -23,6 +24,7 @@ export function pageInfo(id, locale = defaultLocale) {
     locale,
     path,
     kind: page.kind,
+    service: page.service,
     ...page[locale],
     ...(page.kind === 'service' ? { faq: [...page[locale].faq, ...questionsFor(id, locale, {}).filter((_, index) => id !== 'choir' || index !== 3).map(([q, a]) => ({ q, a }))] } : {}),
     canonical: site.origin + pagePath(id, page.sharedCanonical ? defaultLocale : locale),
@@ -46,7 +48,7 @@ export function headTags(info) {
     ['link', { rel: 'canonical', href: info.canonical }],
     ['link', { rel: 'ard', href: site.origin + '/.well-known/ard.json' }],
     ...info.alternates.map(({ code, href }) => ['link', { rel: 'alternate', hreflang: code, href }]),
-    ['meta', { property: 'og:type', content: 'website' }],
+    ['meta', { property: 'og:type', content: info.kind === 'article' ? 'article' : 'website' }],
     ['meta', { property: 'og:site_name', content: site.brand }],
     ['meta', { property: 'og:title', content: info.title }],
     ['meta', { property: 'og:description', content: info.description }],
@@ -103,6 +105,11 @@ export function structuredData(info) {
       { '@type': 'ListItem', position: 1, name: site.brand, item: site.origin + pagePath('home', info.locale) },
       { '@type': 'ListItem', position: 2, name: info.h1, item: info.canonical },
     ] });
+  }
+  if (info.kind === 'article') {
+    const article = { '@type': 'Article', '@id': `${info.canonical}#article`, headline: info.h1, description: info.description, inLanguage: info.locale, image: site.origin + (info.socialImage || site.socialImage), mainEntityOfPage: { '@id': webPage['@id'] }, publisher: { '@id': business['@id'] } };
+    webPage.mainEntity = { '@id': article['@id'] };
+    graph.push(article);
   }
   return { '@context': 'https://schema.org', '@graph': graph };
 }
