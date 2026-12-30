@@ -1,5 +1,6 @@
 import cmsData from './generated/cms.json';
 import { HOMEPAGE_QUERY } from './statics/consts.js';
+import { validatePricingRecords } from './site/unified-pricing.js';
 import { createCmsClient } from './cms-client.js';
 import { localizeCmsImages, readCmsMediaMap } from './site/cms-media.js';
 
@@ -16,5 +17,6 @@ export async function request({ query, variables, preview } = {}) {
     throw new Error('Unsupported CMS request');
   }
 
-  return localizeCmsImages(await loadCms(), mediaMap);
+  const live = await loadCms();
+  return localizeCmsImages(validatePricingRecords(live?.allPrices) ? live : { ...live, allPrices: cmsData.allPrices }, mediaMap);
 }

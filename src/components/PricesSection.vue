@@ -24,16 +24,16 @@ const selectedLanguage = computed(() => store.getters['StoreCassette/selectedLan
 const prices = computed(() => {
   const records = requestData.value?.requestData?.allPrices || [];
   const ru = selectedLanguage.value === 'Ru';
-  return records.map(price => {
+  return records.flatMap(price => {
     const value = pricingFor(records, price.code);
     const title = price._allTitleLocales?.[selectedLanguageIndex.value]?.value;
-    const tariffs = price._allTariffsLocales?.[selectedLanguageIndex.value]?.value;
-    if (!value || value.onRequest) return { title, tariffs };
-    return {
+    if (!value) return [];
+    if (value.onRequest) return [{ title, tariffs: [ru ? 'По запросу' : 'Па запыце'] }];
+    return [{
       title: price.code === 'individual' ? (ru ? 'Индивидуальные занятия' : 'Індывідуальныя заняткі') : title,
       tariffs: [ ...value.tariffs.map(p => tariffText(p, value.currency, ru ? 'ru' : 'be', rate.value)),
         ...(value.subscriptionValidity === 'month' ? [ru ? 'Абонемент действует месяц' : 'Абанемент дзейнічае месяц'] : []) ],
-    };
+    }];
   });
 });
 </script>
