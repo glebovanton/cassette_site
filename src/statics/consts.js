@@ -74,9 +74,6 @@ export const HOMEPAGE_QUERY = `query MyQuery($limit: IntType) {
   allPrices {
     code
     pricing
-    _allTariffsLocales {
-      value
-    }
     _allTitleLocales {
       value
     }

@@ -43,3 +43,6 @@ assert.equal(validatePricingRecords([...records, records[0]]), false);
 records[0].pricing.tariffs.shift();
 assert.equal(validatePricingRecords(records), false);
 console.log('FLEXIBLE CMS VALIDATION: OK');
+
+const { HOMEPAGE_QUERY } = await import("../src/statics/consts.js");
+assert.doesNotMatch(HOMEPAGE_QUERY, /_allTariffsLocales/);
