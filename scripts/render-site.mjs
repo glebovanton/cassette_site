@@ -1,3 +1,4 @@
+import { choirSocialFor } from '../src/site/socials.js';
 import { categoryFor, pricingFor, tariffText } from '../src/site/unified-pricing.js';
 import { site, pagePath, localeCodes, serviceIds, articleIds, headTags, structuredData } from '../src/site/pages.js';
 
@@ -83,6 +84,11 @@ function servicePrices(info, cms) {
   const ru = info.locale === 'ru';
   return `<section class="cassette-static-section"><h2>${e(site.locales[info.locale].prices)}</h2><ul data-pricing-code="${e(categoryFor(info.id))}" data-pricing-locale="${e(info.locale)}">${value.tariffs.map(p => `<li>${e(tariffText(p, value.currency, info.locale))}</li>`).join('')}</ul>${value.subscriptionValidity === 'month' ? `<p>${ru ? 'Абонемент действует месяц.' : 'Абанемент дзейнічае месяц.'}</p>` : ''}<p>${ru ? 'Уточняйте актуальную стоимость при записи.' : 'Удакладняйце актуальны кошт пры запісе.'}</p>${actionLinks(info.locale)}</section>`;
 }
+function renderChoirSocial(info) {
+  const profile = choirSocialFor(info);
+  if (!profile) return '';
+  return `<section class="cassette-static-section"><h2>${e(profile.heading)}</h2><p>${e(profile.text)}</p><p><a href="${e(profile.href)}" target="_blank" rel="noopener noreferrer">${e(profile.label)}</a></p></section>`;
+}
 export function renderService(info, cms = {}) {
   const language = site.locales[info.locale];
   const sections = (info.sections || []).map(({ heading, text }) => `<section class="cassette-static-section"><h2>${e(heading)}</h2><p>${e(text)}</p></section>`).join('');
@@ -114,6 +120,7 @@ ${header(info)}
 ${actionLinks(info.locale)}
 ${sections}
 ${servicePrices(info, cms)}
+${renderChoirSocial(info)}
 ${info.kind === 'blog' ? articleLinks(info.locale) : ''}
 ${info.kind === 'article' ? `<p><a href="${pagePath(info.service, info.locale)}">${e(site.pages[info.service][info.locale].h1)}</a></p><p><a href="${pagePath('blog', info.locale)}">${e(site.pages.blog[info.locale].h1)}</a></p>` : ''}
 ${info.kind === 'service' ? articleLinks(info.locale, info.id) : ''}
