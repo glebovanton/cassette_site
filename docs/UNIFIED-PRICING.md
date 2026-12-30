@@ -1,0 +1,11 @@
+# Unified pricing — migration phase
+
+The DatoCMS `price` model has nonlocalized `code` and `pricing` fields. The build fetches both alongside the legacy localized fields. The build snapshot provides initial HTML and fallback. The SPA uses live CMS data through the existing cached endpoint. Static service pages update their price list after loading the same endpoint and the existing NBRB rate module. The default rate is 3.0152 BYN/USD; the browser caches the official rate by Europe/Minsk calendar date and retries failures at most once per five minutes per page. USD amounts are not rounded until conversion to BYN. Explicit BYN amounts remain fixed. Static HTML remains at the build rate until regeneration; legal and business approval is required before deployment.
+
+Legacy price fields must remain populated. Missing or invalid structured records fall back to legacy table data and calculator estimates; static service pages omit the price section. The calculator retains its existing eight directions and tariff choices; founder and combined tariffs appear in the price table, not in the calculator. New tariff shapes require corresponding calculator mapping changes. No Offer structured data is emitted.
+
+Before deploying: fetch CMS using the existing authenticated build workflow, inspect all seven records, verify localized labels and prices, run lint/build and smoke tests, inspect both languages on staging. No credentials are included in this patch. A production deploy is not part of this change. Rollback: redeploy the previous build (including its cms-query.json). Do not remove legacy fields.
+
+Tests: `node tests/unified-pricing.mjs`, `node tests/calculator-pricing.mjs`, `node tests/music-quiz.mjs`, `node tests/forms-smoke.mjs`, `node tests/social-seo.mjs`, `node tests/cms-client-smoke.mjs`, `php tests/cms-cache-smoke.php`.
+
+Build validation requires unique category codes, valid structured prices and exactly one match for each existing calculator choice, not a fixed total tariff count. Additional tariffs appear in the table; calculator choices remain unchanged. Live service prices render as soon as CMS responds, using the cached rate until the NBRB request completes. Existing open pages do not poll. Static HTML still requires regeneration to update its snapshot.

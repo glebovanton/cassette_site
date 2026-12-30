@@ -1,4 +1,4 @@
-import { directions, toByn } from './calculator-pricing.js';
+import { directions, tariffByn } from './calculator-pricing.js';
 
 // Only show weekly schedules backed by a real monthly subscription.
 // A skipped frequency uses the suggested schedule for the estimate.
@@ -10,15 +10,15 @@ export function scheduleFor(direction, level, preferred, rate) {
   const first = direction?.tariffs.find(p => p.id === 'trial') || direction?.tariffs.find(p => p.id === 'single');
   return {
     options, weekly, tariff, first,
-    price: tariff ? toByn(tariff.usd, rate) : null,
-    firstPrice: first ? toByn(first.usd, rate) : null,
+    price: tariff ? tariffByn(tariff, rate) : null,
+    firstPrice: first ? tariffByn(first, rate) : null,
   };
 }
 
-export function makePlan(answers, locale, rate) {
+export function makePlan(answers, locale, rate, availableDirections = directions) {
   const t = (ru, be) => locale === 'ru' ? ru : be;
   const { direction, level, goal, frequency } = answers;
-  const selected = directions.find(d => d.id === direction);
+  const selected = availableDirections.find(d => d.id === direction);
   const schedule = scheduleFor(selected, level, frequency, rate);
   const { weekly, tariff, price } = schedule;
   const group = ['choir', 'ensemble', 'band'].includes(direction);

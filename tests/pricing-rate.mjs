@@ -1,0 +1,31 @@
+import assert from 'node:assert/strict';
+import { readRate, refreshRate } from '../src/site/calculator-rate.js';
+let now = Date.parse('2026-12-30T20:59:00Z');
+Date.now = () => now;
+let stored;
+globalThis.localStorage = { getItem: () => stored ?? null, setItem: (_, value) => { stored = value; } };
+let calls = 0;
+let fail = false;
+let date = '2026-12-30';
+globalThis.fetch = async () => {
+  calls++;
+  if (fail) throw new Error('offline');
+  return { ok: true, json: async () => ({ Date: `${date}T00:00:00`, Cur_Abbreviation: 'USD', Cur_Scale: 1, Cur_OfficialRate: 3.2 }) };
+};
+assert.equal(readRate().rate, 3.0152);
+assert.deepEqual(await Promise.all([refreshRate(), refreshRate()]), [3.2, 3.2]);
+assert.equal(calls, 1);
+now += 60000;
+// Midnight must invalidate even the retry cooldown after a successful fetch.
+date = '2026-12-31';
+assert.equal(await refreshRate(), 3.2);
+assert.equal(calls, 2);
+now += 86400000;
+fail = true;
+assert.equal(await refreshRate(), 3.2);
+assert.equal(await refreshRate(), 3.2);
+assert.equal(calls, 3);
+now += 300000;
+await refreshRate();
+assert.equal(calls, 4);
+console.log('PRICING RATE: OK (Minsk midnight, deduplication, fallback, retry cooldown)');

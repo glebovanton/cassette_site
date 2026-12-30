@@ -1,12 +1,13 @@
 import { readFileSync } from 'node:fs';
 import { mkdir, writeFile, rename } from 'node:fs/promises';
+import { validatePricingRecords } from '../src/site/unified-pricing.js';
 import { HOMEPAGE_QUERY } from '../src/statics/consts.js';
 
 async function main() {
   const token = (
     process.argv.includes('--stdin')
       ? readFileSync(0, 'utf8')
-      : process.env.DATOCMS_API_TOKEN || ''
+      : process.env.DATOCMS_API_TOKEN || process.env.VUE_APP_CMS_DATOCMS_API_TOKEN || ''
   ).trim();
 
   if (!token) throw new Error('Missing CMS token');
@@ -48,6 +49,8 @@ async function main() {
       throw new Error('Invalid CMS response');
     }
   }
+
+  if (!validatePricingRecords(result.data.allPrices)) throw new Error('Invalid pricing records');
 
   const dir = new URL('../src/generated/', import.meta.url);
 
