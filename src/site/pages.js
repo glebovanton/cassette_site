@@ -1,3 +1,4 @@
+import { choirSocialFor } from './socials.js';
 import { questionsFor } from './music-questions.js';
 import site from './pages.json' with { type: 'json' };
 
@@ -96,6 +97,8 @@ export function structuredData(info) {
     about: { '@id': business['@id'] },
     publisher: { '@id': business['@id'] },
   };
+  const choirProfile = choirSocialFor(info);
+  if (choirProfile) webPage.relatedLink = choirProfile.href;
   const graph = [business, { '@type': 'WebSite', '@id': `${site.origin}/#website`, url: site.origin + '/', name: site.brand, alternateName: 'Cassette Studio', publisher: { '@id': business['@id'] } }, webPage];
   if (info.kind === 'service') {
     const service = { '@type': 'Service', '@id': `${info.canonical}#service`, name: info.h1, description: info.description, provider: { '@id': business['@id'] }, areaServed: { '@type': 'City', name: site.postalAddress.addressLocality }, url: info.canonical };

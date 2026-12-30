@@ -161,7 +161,7 @@
       const matches = (domain) => host === domain || host.endsWith('.' + domain);
       if (matches('t.me') || matches('telegram.me')) return ['click_messenger', { platform: 'telegram' }];
       if (matches('wa.me') || matches('whatsapp.com')) return ['click_messenger', { platform: 'whatsapp' }];
-      for (const [domain, platform] of [['instagram.com', 'instagram'], ['facebook.com', 'facebook'], ['vk.com', 'vk']]) {
+      for (const [domain, platform] of [['instagram.com', 'instagram'], ['facebook.com', 'facebook'], ['vk.com', 'vk'], ['tiktok.com', 'tiktok']]) {
         if (matches(domain)) return ['click_social', { platform }];
       }
     } catch { /* Invalid links are ignored. */ }
