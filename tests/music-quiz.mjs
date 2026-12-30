@@ -1,14 +1,14 @@
 import assert from 'node:assert/strict';
-import { directions, toByn } from '../src/site/calculator-pricing.js';
+import { directions, toByn, fallbackRate } from '../src/site/calculator-pricing.js';
 import { makePlan } from '../src/site/music-plan.js';
 import { questionsFor } from '../src/site/music-questions.js';
 
 for (const locale of ['ru', 'be']) {
-  const empty = makePlan({ direction: '', level: '', goal: '', frequency: null }, locale, 3);
+  const empty = makePlan({ direction: '', level: '', goal: '', frequency: null }, locale, fallbackRate);
   assert.equal(empty.price, null);
   assert.doesNotMatch(empty.summary, /BYN|undefined|null/);
   for (const { id: direction, tariffs } of directions) {
-    const example = makePlan({ direction }, locale, 3);
+    const example = makePlan({ direction }, locale, fallbackRate);
     const faq = questionsFor(direction, locale, example);
     assert.ok(faq.length >= 2 && faq.every(([q, a]) => q && a));
     if (direction === 'choir') {
@@ -32,7 +32,7 @@ for (const locale of ['ru', 'be']) {
     }
   }
 }
-const vocal = (level, frequency) => makePlan({ direction: 'vocal', level, frequency }, 'ru', 3);
+const vocal = (level, frequency) => makePlan({ direction: 'vocal', level, frequency }, 'ru', fallbackRate);
 assert.equal(vocal('beginner').price, 395);
 assert.equal(vocal('beginner', 1).price, 215);
 assert.equal(vocal('advanced').price, 215);

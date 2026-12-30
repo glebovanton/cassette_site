@@ -1,24 +1,26 @@
 <script setup>
-import { computed, ref, watch, onMounted, nextTick, defineAsyncComponent } from 'vue';
+import { computed, ref, watch, nextTick, defineAsyncComponent } from 'vue';
 import { useStore } from 'vuex';
-import { directions, fallbackRate, toByn } from '../site/calculator-pricing.js';
-import { readRate, refreshRate } from '../site/calculator-rate.js';
+import { tariffByn } from '../site/calculator-pricing.js';
+import { usePricingRate } from '../site/use-pricing-rate.js';
+import { directionsFor } from '../site/unified-pricing.js';
 const CassetteForm = defineAsyncComponent(() => import('./CassetteForm.vue'));
 const store = useStore();
 const ru = computed(() => store.getters['StoreCassette/selectedLanguage'] === 'Ru');
 const t = (a,b) => ru.value ? a : b;
+const directions = computed(() => directionsFor(store.state.StoreCassette.requestData?.allPrices));
 const direction = ref('vocal');
-const selected = computed(() => directions.find(d => d.id === direction.value));
+const selected = computed(() => directions.value.find(d => d.id === direction.value));
 const tariffId = ref('4');
 const level = ref('');
-const rate = ref(fallbackRate);
+const rate = usePricingRate();
 const opened = ref(false);
 const formArea = ref(null);
 watch(direction, () => { tariffId.value = '4'; level.value = ''; });
 const tariff = computed(() => selected.value.tariffs.find(p => p.id === tariffId.value) || selected.value.tariffs.find(p => p.id === '4'));
-const price = computed(() => toByn(tariff.value.usd, rate.value));
+const price = computed(() => tariffByn(tariff.value, rate.value));
 const single = computed(() => selected.value.tariffs.find(p => p.id === (tariff.value.minutes === 60 ? 'single60' : 'single')));
-const saving = computed(() => tariff.value.count > 1 ? Math.max(0, toByn(single.value.usd, rate.value) * tariff.value.count - price.value) : 0);
+const saving = computed(() => tariff.value.count > 1 ? Math.max(0, tariffByn(single.value, rate.value) * tariff.value.count - price.value) : 0);
 const label = (p) => {
   const name = p.id === 'trial' ? t('Пробное','Пробны') : p.count === 1 ? t('Разовое','Разавы') : `${p.count} ${t('занятий','заняткаў')}`;
   return p.minutes ? `${name} · ${p.minutes} ${t('мин','хв')}` : name;
@@ -32,7 +34,7 @@ const recommendation = computed(() => {
 });
 const summary = computed(() => `Калькулятор Cassette: ${selected.value.ru}; ${tariff.value.id === 'trial' ? 'пробное' : `${tariff.value.count} занят.`}; ${tariff.value.minutes ? `${tariff.value.minutes} мин; ` : ''}ориентир ${price.value} BYN; курс ${rate.value}; уровень: ${level.value || 'не указан'}.`);
 const openForm = async () => { opened.value = true; await nextTick(); formArea.value?.focus(); };
-onMounted(() => { rate.value = readRate().rate; refreshRate().then(value => { rate.value = value; }); });
+
 </script>
 <template>
   <section class="music-calculator" aria-labelledby="music-calculator-title">

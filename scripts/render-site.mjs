@@ -1,3 +1,4 @@
+import { categoryFor, pricingFor, tariffText } from '../src/site/unified-pricing.js';
 import { site, pagePath, localeCodes, serviceIds, articleIds, headTags, structuredData } from '../src/site/pages.js';
 
 export function escapeHtml(value) {
@@ -75,7 +76,14 @@ function articleLinks(locale, service) {
   const ids = articleIds.filter(id => !service || site.pages[id].service === service);
   return ids.length ? `<section><h2>${locale === 'ru' ? 'Полезные статьи' : 'Карысныя артыкулы'}</h2>${ids.map(id => `<article><h3><a href="${pagePath(id, locale)}">${e(site.pages[id][locale].h1)}</a></h3><p>${e(site.pages[id][locale].description)}</p></article>`).join('')}</section>` : '';
 }
-export function renderService(info) {
+function servicePrices(info, cms) {
+  if (info.kind !== 'service') return '';
+  const value = pricingFor(cms.allPrices, categoryFor(info.id));
+  if (!value || !value.tariffs.length) return '';
+  const ru = info.locale === 'ru';
+  return `<section class="cassette-static-section"><h2>${e(site.locales[info.locale].prices)}</h2><ul data-pricing-code="${e(categoryFor(info.id))}" data-pricing-locale="${e(info.locale)}">${value.tariffs.map(p => `<li>${e(tariffText(p, value.currency, info.locale))}</li>`).join('')}</ul>${value.subscriptionValidity === 'month' ? `<p>${ru ? 'Абонемент действует месяц.' : 'Абанемент дзейнічае месяц.'}</p>` : ''}<p>${ru ? 'Уточняйте актуальную стоимость при записи.' : 'Удакладняйце актуальны кошт пры запісе.'}</p>${actionLinks(info.locale)}</section>`;
+}
+export function renderService(info, cms = {}) {
   const language = site.locales[info.locale];
   const sections = (info.sections || []).map(({ heading, text }) => `<section class="cassette-static-section"><h2>${e(heading)}</h2><p>${e(text)}</p></section>`).join('');
   const questions = (info.faq || []).map(({ q, a }) => `<section><h3>${e(q)}</h3><p>${e(a)}</p></section>`).join('');
@@ -93,6 +101,7 @@ ${renderSeo(info)}
 <link rel="stylesheet" href="/css/cassette-banner.css">
 <script defer src="/js/cassette-analytics.js"></script>
 <script defer src="/js/cassette-integrations.js"></script>
+${info.kind === 'service' ? '<script type="module" src="/js/pricing/service-pricing.js"></script>' : ''}
 </head>
 <body style="margin:0">
 <div id="cassette-banners" class="cassette-banner-stack"></div>
@@ -104,6 +113,7 @@ ${header(info)}
 <p>${e(info.description)}</p>
 ${actionLinks(info.locale)}
 ${sections}
+${servicePrices(info, cms)}
 ${info.kind === 'blog' ? articleLinks(info.locale) : ''}
 ${info.kind === 'article' ? `<p><a href="${pagePath(info.service, info.locale)}">${e(site.pages[info.service][info.locale].h1)}</a></p><p><a href="${pagePath('blog', info.locale)}">${e(site.pages.blog[info.locale].h1)}</a></p>` : ''}
 ${info.kind === 'service' ? articleLinks(info.locale, info.id) : ''}

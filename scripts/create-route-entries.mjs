@@ -1,4 +1,4 @@
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, writeFile, copyFile } from 'node:fs/promises';
 import { join, resolve } from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { allPages, pageInfo } from '../src/site/pages.js';
@@ -39,11 +39,17 @@ export async function createRouteEntries(dist = resolve('dist/spa'), options = {
   const cms = options.cms ?? JSON.parse(await readFile(options.cmsPath ?? resolve('src/generated/cms.json'), 'utf8'));
   const mapping = options.mapping ?? await prepareCmsMedia(dist, cms, options.fetcher);
   const localized = localizeCmsImages(cms, mapping);
+  const pricingDir = join(dist, 'js', 'pricing');
+  await mkdir(pricingDir, { recursive: true });
+  for (const file of ['unified-pricing.js', 'calculator-pricing.js', 'calculator-rate.js', 'service-pricing.js']) {
+    await copyFile(new URL(`../src/site/${file}`, import.meta.url), join(pricingDir, file));
+  }
+  await copyFile(new URL('../src/cms-client.js', import.meta.url), join(dist, 'js', 'cms-client.js'));
   const pages = allPages();
   for (const info of pages.filter((page) => page.path !== '/')) {
     const dir = join(dist, info.path.slice(1, -1));
     await mkdir(dir, { recursive: true });
-    const html = info.kind === 'spa' ? renderSpa(root, info, localized, mapping) : renderService(info);
+    const html = info.kind === 'spa' ? renderSpa(root, info, localized, mapping) : renderService(info, localized);
     checkResources(html);
     await writeFile(join(dir, 'index.html'), html);
   }

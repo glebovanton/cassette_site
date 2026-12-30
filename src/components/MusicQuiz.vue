@@ -1,8 +1,9 @@
 <script setup>
-import { defineAsyncComponent, computed, nextTick, onMounted, reactive, ref } from 'vue';
+import { defineAsyncComponent, computed, nextTick, reactive, ref } from 'vue';
 import { site } from '../site/pages.js';
-import { directions } from '../site/calculator-pricing.js';
-import { readRate, refreshRate } from '../site/calculator-rate.js';
+import { useStore } from 'vuex';
+import { usePricingRate } from '../site/use-pricing-rate.js';
+import { directionsFor } from '../site/unified-pricing.js';
 import { makePlan, scheduleFor } from '../site/music-plan.js';
 import { questionsFor } from '../site/music-questions.js';
 import QuizIcon from './QuizIcon.vue';
@@ -11,8 +12,9 @@ const CassetteForm = defineAsyncComponent(() => import('./CassetteForm.vue'));
 const props = defineProps({ locale: { type: String, required: true } });
 const locale = computed(() => props.locale);
 const t = (ru, be) => locale.value === 'ru' ? ru : be;
-const rate = ref(readRate().rate);
-onMounted(async () => { rate.value = await refreshRate(); });
+const store = useStore();
+const directions = computed(() => directionsFor(store.state.StoreCassette.requestData?.allPrices));
+const rate = usePricingRate();
 
 const screen = ref('choose');
 const expanded = ref(false);
@@ -21,10 +23,10 @@ const question = ref(0);
 const rehearsal = ref('');
 const booked = ref(false);
 const answers = reactive({ direction: 'vocal', level: 'beginner', goal: 'song', frequency: undefined });
-const plan = computed(() => makePlan(answers, locale.value, rate.value));
+const plan = computed(() => makePlan(answers, locale.value, rate.value, directions.value));
 const topic = ref('');
 const questions = computed(() => questionsFor(topic.value, locale.value,
-  scheduleFor(directions.find(d => d.id === topic.value), '', null, rate.value)));
+  scheduleFor(directions.value.find(d => d.id === topic.value), '', null, rate.value)));
 const doubt = computed(() => questionsFor(answers.direction, locale.value, plan.value)[0][0]);
 const screens = computed(() => ({
   choose: t('Подбор занятий', 'Падбор заняткаў'),
@@ -54,12 +56,12 @@ const intro = computed(() => ({
 })[screen.value]);
 const featured = ['vocal', 'guitar', 'choir'];
 const choices = computed(() => {
-  const options = [...featured, ...directions.map(d => d.id).filter(id => !featured.includes(id)), ''];
+  const options = [...featured, ...directions.value.map(d => d.id).filter(id => !featured.includes(id)), ''];
   const current = answers.direction;
   const compact = featured.includes(current) ? featured : ['vocal', 'guitar', current];
   const ids = expanded.value ? options : compact;
   return ids.map(id => {
-    const name = directions.find(d => d.id === id)?.[locale.value];
+    const name = directions.value.find(d => d.id === id)?.[locale.value];
     return { id, label: id === 'ensemble' ? 'Ансамбль' : name || t('Не знаю', 'Не ведаю') };
   });
 });
