@@ -10,6 +10,12 @@ export default defineConfig(ctx => ({
   extras: ['roboto-font', 'material-icons'],
 
   build: {
+    // Disable Quasar HTML minification until upstream security fixes.
+    minify: false,
+    extendViteConf(viteConf) {
+      viteConf.build.minify = true;
+      viteConf.build.cssMinify = true;
+    },
     target: {
       browser: ['es2022', 'firefox115', 'chrome115', 'safari14'],
       node: 'node24',
